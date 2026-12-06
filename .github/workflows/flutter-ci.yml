@@ -34,7 +34,17 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
       - name: Analyze
-        run: flutter analyze
+        run: |
+          set +e
+          flutter analyze > /tmp/analyze.log 2>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            grep -E "error •|warning •" /tmp/analyze.log | head -12 | sed 's/::/#/g' | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            tail -40 /tmp/analyze.log
+          fi
+          exit "$code"
 
       - name: Tests
         run: |
