@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unievent_360/core/router/route_names.dart';
+import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/core/theme/app_theme.dart';
 import 'package:unievent_360/core/theme/theme_provider.dart';
 import 'package:unievent_360/data/models/event_model.dart';
@@ -24,8 +25,11 @@ const small = Size(320, 640);
 const web = Size(1440, 900);
 
 void main() {
-  // Real clock: the screen and the providers use DateTime.now().
-  final now = DateTime.now();
+  // A FIXED clock — 10:00 today in PKT. The screen is given it (see
+  // `pumpApp`), so the day, the "Today" filter and the countdowns are the
+  // same no matter what time of day the suite runs.
+  final live = DateUtilsX.toPkt(DateTime.now());
+  final now = DateUtilsX.fromPkt(live.year, live.month, live.day, 10);
   DateTime inHours(int h) => now.add(Duration(hours: h));
 
   final today = disco(
@@ -77,7 +81,7 @@ void main() {
       routes: [
         GoRoute(
           path: RouteNames.studentBookmarks,
-          builder: (_, _) => const SavedEventsScreen(),
+          builder: (_, _) => SavedEventsScreen(clock: () => now),
         ),
         GoRoute(
           path: RouteNames.studentExplore,
@@ -105,9 +109,12 @@ void main() {
           ChangeNotifierProvider<AuthProvider>.value(value: auth),
           Provider<BookmarkRepository?>.value(value: r),
           ChangeNotifierProvider(
-            create: (_) => BookmarkProvider(auth: auth, repository: r),
+            create: (_) =>
+                BookmarkProvider(auth: auth, repository: r, clock: () => now),
           ),
-          ChangeNotifierProvider(create: (_) => DiscoveryProvider(auth: auth)),
+          ChangeNotifierProvider(
+            create: (_) => DiscoveryProvider(auth: auth, clock: () => now),
+          ),
         ],
         child: MaterialApp.router(
           theme: AppTheme.light(),

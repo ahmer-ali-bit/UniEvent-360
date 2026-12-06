@@ -20,7 +20,11 @@ import '../logic/saved_logic.dart';
 
 /// Saves / un-saves [e] from any heart or bookmark icon, with a toast
 /// (and "Undo" after removing).
-Future<void> toggleSaved(BuildContext context, EventModel e) async {
+Future<void> toggleSaved(
+  BuildContext context,
+  EventModel e, {
+  DateTime? now,
+}) async {
   final bookmarks = context.read<BookmarkProvider?>();
   if (bookmarks == null) return;
   final remind = context.read<NotificationProvider?>()?.canRemind ?? false;
@@ -30,7 +34,8 @@ Future<void> toggleSaved(BuildContext context, EventModel e) async {
     if (!context.mounted || saved == wasSaved) return;
     if (saved) {
       final soon =
-          NotificationLogic.savedReminderAt(e.startAt, DateTime.now()) == null;
+          NotificationLogic.savedReminderAt(e.startAt, now ?? DateTime.now()) ==
+          null;
       AppToast.show(
         context,
         remind && !soon

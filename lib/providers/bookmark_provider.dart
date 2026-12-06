@@ -191,12 +191,15 @@ class BookmarkProvider extends ChangeNotifier {
     if (uid == null || repo == null) {
       throw const AppException('unauthenticated', 'Please sign in first.');
     }
-    final now = _clock(), last = _lastTap[id];
+    // The debounce is about two taps arriving quickly, so it must measure
+    // REAL elapsed time — never the injectable clock (a fixed clock would
+    // block every later tap on the same event forever).
+    final tappedAt = DateTime.now(), last = _lastTap[id];
     if (_busy.contains(id) ||
-        (last != null && now.difference(last).abs() < debounce)) {
+        (last != null && tappedAt.difference(last).abs() < debounce)) {
       return false;
     }
-    _lastTap[id] = now;
+    _lastTap[id] = tappedAt;
     _busy.add(id);
     _override[id] = target;
     _notify();

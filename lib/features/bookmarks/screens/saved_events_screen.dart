@@ -27,7 +27,10 @@ import '../widgets/bookmark_widgets.dart';
 /// Phone: headline, chips, horizontal cards, swipe to remove.
 /// Web / tablet: page header + card grid + footer, keys 1–4 switch chips.
 class SavedEventsScreen extends StatelessWidget {
-  const SavedEventsScreen({super.key});
+  const SavedEventsScreen({super.key, this.clock});
+
+  /// Tests pin the clock so a run near midnight cannot change the day.
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +40,7 @@ class SavedEventsScreen extends StatelessWidget {
         bookmarks: c.read<BookmarkProvider>(),
         discovery: c.read<DiscoveryProvider>(),
         repository: c.read<BookmarkRepository?>(),
+        clock: clock,
       )..start(),
       child: const _SavedView(),
     );
@@ -86,8 +90,11 @@ class _SavedViewState extends State<_SavedView> {
 
   Future<void> _remove(SavedItem i) async {
     final e = i.event;
-    if (e != null && !SavedLogic.isPast(i, DateTime.now())) {
-      return toggleSaved(context, e);
+    // Use the provider's clock (the one the whole screen renders with), so
+    // "past" cannot be judged differently from what the card shows.
+    final now = context.read<SavedEventsProvider>().now;
+    if (e != null && !SavedLogic.isPast(i, now)) {
+      return toggleSaved(context, e, now: now);
     }
     if (!_removing.add(i.id)) return;
     try {
