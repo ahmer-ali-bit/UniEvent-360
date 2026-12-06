@@ -27,7 +27,10 @@ import '../widgets/bookmark_widgets.dart';
 /// Phone: headline, chips, horizontal cards, swipe to remove.
 /// Web / tablet: page header + card grid + footer, keys 1–4 switch chips.
 class SavedEventsScreen extends StatelessWidget {
-  const SavedEventsScreen({super.key});
+  const SavedEventsScreen({super.key, this.clock});
+
+  /// Tests pin the clock so a run near midnight cannot change the day.
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +40,7 @@ class SavedEventsScreen extends StatelessWidget {
         bookmarks: c.read<BookmarkProvider>(),
         discovery: c.read<DiscoveryProvider>(),
         repository: c.read<BookmarkRepository?>(),
+        clock: clock,
       )..start(),
       child: const _SavedView(),
     );

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unievent_360/core/router/route_names.dart';
+import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/core/theme/app_theme.dart';
 import 'package:unievent_360/core/theme/theme_provider.dart';
 import 'package:unievent_360/data/models/event_model.dart';
@@ -24,18 +25,27 @@ const small = Size(320, 640);
 const web = Size(1440, 900);
 
 void main() {
-  // The screen uses the real clock, so every fixture sits at a whole number
-  // of days from today's LOCAL noon: the "Today" filter, the "Ended" section
-  // and the countdowns then behave the same at 09:00 and at 23:59.
-  final now = DateTime.now();
-  final noon = DateTime(now.year, now.month, now.day, 12);
-  DateTime at(int days, [int hours = 0]) =>
-      noon.add(Duration(days: days, hours: hours));
+  // A FIXED clock — 10:00 today in PKT. The screen is given it (see
+  // `pumpApp`), so the day, the "Today" filter and the countdowns are the
+  // same no matter what time of day the suite runs.
+  final live = DateUtilsX.toPkt(DateTime.now());
+  final now = DateUtilsX.fromPkt(live.year, live.month, live.day, 10);
+  DateTime inHours(int h) => now.add(Duration(hours: h));
 
-  final today = disco('e1', title: 'AI Summit', start: at(0, 2), end: at(0, 4));
-  final soon = disco('e2', title: 'Code Fest', start: at(3));
-  final later = disco('e3', title: 'Hackathon', start: at(20));
-  final old = disco('old', title: 'Old Fest', start: at(-30), end: at(-28));
+  final today = disco(
+    'e1',
+    title: 'AI Summit',
+    start: inHours(2),
+    end: inHours(4),
+  );
+  final soon = disco('e2', title: 'Code Fest', start: inHours(24 * 3));
+  final later = disco('e3', title: 'Hackathon', start: inHours(24 * 20));
+  final old = disco(
+    'old',
+    title: 'Old Fest',
+    start: inHours(-30),
+    end: inHours(-28),
+  );
 
   late FakeBookmarkRepository repo;
 
@@ -71,7 +81,7 @@ void main() {
       routes: [
         GoRoute(
           path: RouteNames.studentBookmarks,
-          builder: (_, _) => const SavedEventsScreen(),
+          builder: (_, _) => SavedEventsScreen(clock: () => now),
         ),
         GoRoute(
           path: RouteNames.studentExplore,
