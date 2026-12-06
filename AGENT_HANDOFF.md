@@ -591,6 +591,22 @@ then either add the missing index to `firestore.indexes.json` or adjust the rule
 
 ---
 
+## 13b. Session log — 6 Dec 2026 (evening, branch `arena/47aaa82a`)
+
+All merged to `main` (PRs #8, #9), CI green on every push (analyze + full tests + web release build).
+
+- **PR #8** — `SavedAction.restricted` ("Not for you"): a department/faculty event with
+  `allowOutsiders = false` saved by a student of another department no longer offers "Book Now".
+  Rule matches `PricingCalculator.canBook`. Tested.
+- **PR #9** — removed 3 truly unused dependencies (`cupertino_icons`, `permission_handler`,
+  `smooth_page_indicator`; nothing imported them, no package depends on them) → smaller builds.
+  Added the missing tests for `authErrorText` / `isCredentialError` (the login-cooldown rule).
+- Audit findings recorded: the **edit-inventory form reset** item has no bug (walk-in form resets
+  correctly, panels are re-created per open, approved events lock seats/prices).
+- Every System Analytics Firestore query already has its index in `firestore.indexes.json` — so if
+  QA-B1 still shows a banner on the Mac, it is a **rules/deploy** problem, and the banner names the
+  exact block.
+
 ## 14. Pending list (tell him all of this when he asks "kya baaki hai")
 
 1. QA walkthrough (Section 13). **QA-B1 code fix is done** — the page now names the failing query;
