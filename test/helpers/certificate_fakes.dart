@@ -11,11 +11,10 @@ import 'package:unievent_360/features/certificates/logic/certificate_logic.dart'
 
 import 'event_fakes.dart';
 import 'test_clock.dart';
+import 'user_admin_fakes.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
 final Duration certShift = testShiftFrom(DateTime.utc(2026, 10, 25));
-
-import 'user_admin_fakes.dart';
 
 /// "Now" of the certificate tests: 25 Oct 2026, 12:00 UTC (+ [testShift]).
 final DateTime certNow = DateTime.utc(2026, 10, 25, 12).add(certShift);
