@@ -39,7 +39,7 @@ jobs:
       - name: Tests
         run: |
           set +e
-          flutter test --concurrency=1 --reporter json > /tmp/test.json 2>/tmp/test.err
+          flutter test --concurrency=1 --reporter json ${{ github.event.inputs.subset }} > /tmp/test.json 2>/tmp/test.err
           code=$?
           python3 tool/ci/summarize_tests.py /tmp/test.json
           exit "$code"

@@ -1,20 +1,50 @@
 """Turn `flutter test --reporter json` into readable check annotations.
 
 CI cannot download the raw job log, so every failing test is published as an
-annotation: title = the test name, message = its error plus the first lines of
-what the test printed (the widget exception is printed, not returned).
+annotation: title = the test name, message = the interesting lines of what the
+test printed (Flutter prints the widget exception instead of returning it).
 """
 
 import json
 import sys
 
+# Lines worth showing to a human / an agent reading the annotation.
+WANTED = (
+    "Expected:",
+    "Actual:",
+    "Which:",
+    "was thrown",
+    "Bad state",
+    "No element",
+    "overflowed",
+    "Failed assertion",
+    "The following",
+    "relevant error-causing widget",
+    "Null check operator",
+    "type '",
+    "Unhandled exception",
+    "[E]",
+)
+
 SKIP = (
     "Warning: At least one test in this suite creates an HttpClient",
     "★★★",
+    "EXCEPTION CAUGHT BY",
+    "════",
+    "────",
 )
 
-def useful(text: str) -> bool:
-    return bool(text.strip()) and not text.lstrip().startswith(SKIP)
+
+def interesting(text: str) -> list[str]:
+    out = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(SKIP):
+            continue
+        if any(k in line for k in WANTED):
+            out.append(line)
+    return out
+
 
 def main(path: str) -> int:
     names: dict[int, str] = {}
@@ -41,20 +71,24 @@ def main(path: str) -> int:
                 if ev.get("result") == "success" and not ev.get("hidden"):
                     ok += 1
             elif t == "print" and current is not None:
-                printed.setdefault(current, []).append(ev.get("message", ""))
+                printed[current].append(ev.get("message", ""))
             elif t == "error":
                 tid = ev.get("testID")
-                name = names.get(tid if tid is not None else (current or -1), "unknown test")
+                key = tid if tid is not None else (current if current is not None else -1)
+                name = names.get(key, "unknown test")
                 error = " ".join((ev.get("error") or "").split())
-                body = [ln.strip() for ln in printed.get(tid, []) if useful(ln)]
-                detail = " | ".join(body[:6])
-                failures.append((name, f"{error} {detail}".strip()[:900]))
+                lines: list[str] = []
+                for chunk in printed.get(key, []):
+                    lines.extend(interesting(chunk))
+                detail = " | ".join(list(dict.fromkeys(lines))[:5])
+                failures.append((name, f"{error} {detail}".strip()[:1200]))
 
     print(f"passed={ok} failed={len(failures)}")
     for name, err in failures:
         title = f"FAILED {name}"[:110].replace("::", ":")
         print(f"::error title={title}::{err.replace('::', ':')}")
     return 0 if not failures else 1
+
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1]))
