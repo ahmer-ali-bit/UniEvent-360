@@ -315,6 +315,17 @@ maintenance mode, profile (avatar crop, interests, change password, delete accou
 
 ## 9. Sandbox setup for YOU (verify before every push)
 
+> **⚠️ Dec 6, 2026 — current Arena sandbox has NO Flutter/Dart and cannot install it.**
+> Network is allowlisted to `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org`,
+> `files.pythonhosted.org` only. So `storage.googleapis.com` (Flutter/Dart SDK, pub.dev, Adoptium JDK) and `dl.google.com`
+> are **blocked**, and pub packages cannot be fetched. `flutter analyze` / `flutter test` / the rules emulator **cannot run
+> here** right now — they must run on the user's Mac (Section 3 commands).
+> GitHub Actions is also not usable (the app's GitHub token cannot create workflow runs). Do not add `.github/workflows`.
+> Workflow until that changes: read the code very carefully, keep changes small, push to the session branch + PR into `main`,
+> then ask the user to run `flutter analyze && flutter test --concurrency=1` on the Mac and report.
+> If a future sandbox *does* have the network, the normal Section 9 commands work again (Flutter SDK from
+> `storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.44.0-stable.tar.xz`).
+
 The sandbox has about 2 GB RAM, so create a swap file first. A reset wipes /tmp, .cache, swap and node_modules.
 ```bash
 # swap (check: cat /proc/swaps)
@@ -381,10 +392,15 @@ Run them whenever `firestore.rules` changes. Add tests to `rules.test.mjs` for n
 ## 10. GitHub workflow (agent ↔ user)
 
 - **Read:** clone the public repo (Section 9). Always `git pull` before you start new work.
-- **Push:** use the Arena **GitHub connector** (`list_connector_tools` with `github`, then use its tools to commit the changed files).
-  - Prefer committing straight to `main` if the tool allows it (the user wants it simple).
-  - If the connector works with a branch + Pull Request, open the PR and **merge it yourself** if a tool allows it. Otherwise give the
-    user the PR link and tell him to press "Merge pull request" → "Confirm merge".
+- **Push (Dec 6, 2026 — worked out):** the Arena `github` connector is **not available** (`unsupported`). Use the pre-authenticated
+  `git` + `gh` CLI in the sandbox instead (identity `Ahmer Ali <ahmerabid776@gmail.com>`, works for `git push` and `gh`):
+  ```bash
+  git checkout -B arena/<session>-unievent-360   # the session branch (never push anywhere else)
+  git commit -am "Fix: ..." && git push origin HEAD
+  gh pr create --base main --head arena/<session>-unievent-360 --title "..." --body "..."
+  gh pr merge <n> --merge        # must be the LAST command in the chain
+  ```
+  The user then gets one short summary + `git pull` on the Mac.
   - Never ask the user to paste a token in chat.
   - Commit messages: short English, e.g. `Fix: System Analytics overview permission (QA-B1)`.
 - **Never commit:** `env.json`, `lib/firebase_options.dart`, `android/app/google-services.json`,
@@ -448,6 +464,12 @@ Run them whenever `firestore.rules` changes. Add tests to `rules.test.mjs` for n
 
 ## 12. WHERE WE LEFT OFF (continue from here)
 
+**Session log — Dec 6, 2026 (new Arena chat):**
+- ✅ `AGENT_HANDOFF.md` committed to the repo root and merged into `main` (PR #2) — this file.
+- ⚠️ Sandbox has no Flutter and no way to install it (see the warning in Section 9). Verification is on the Mac for now.
+- ⏳ Waiting on the user: (a) the 4 restore-step results (Section 11), (b) the Chrome DevTools console error for **QA-B1**
+  (status + message of the failed Firestore request under Network → the one that is 400/403).
+
 1. **Ask for the results** of the 4 restore steps above (Section 11) and help fix any error, step by step.
 2. When the app runs again on the Mac → **continue the QA walkthrough** (Section 13).
 3. Then fix **QA-B1** and any bugs found in QA.
@@ -488,8 +510,8 @@ After the Mac reset the data is still in Firebase (cloud), so the accounts still
   walk-in, volunteers/gates, reports/exports, postpone/cancel/refund), admin/SA extras (venues, users, audit,
   settings, analytics), web layouts for every role, and responsiveness/overflow checks.
 
-**QA-B1:** System Analytics (SA, Chrome web, `/#/x/overview`, "This Month") → the Overview tab shows "Something went wrong.
-Please try again." + Retry. An earlier fix did not solve it. Likely cause: real Firestore permissions/aggregates (the #11 side effect, where
+**QA-B1:** System Analytics (SA, Chrome web, `/system/analytics`, "This Month") → the Overview tab shows "Something went
+wrong" (the generic `ErrorState` title) + Retry. An earlier fix did not solve it. Likely cause: real Firestore permissions/aggregates (the #11 side effect, where
 whole-collection bookings/scans queries are denied for the SA) or a missing index. Files: `system_analytics_repository.dart`,
 `system_analytics_provider.dart`, `system_analytics_logic.dart`. The user said to fix it later ("bad mein fix krein ge"). Ask
 him for the browser console error (Chrome DevTools) when fixing.
