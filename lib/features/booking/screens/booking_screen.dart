@@ -435,7 +435,7 @@ class _TicketCardState extends State<_TicketCard> {
                 if (b.quantity > 1)
                   KeyValueRow(
                     label: 'Quantity',
-                    value: '${b.quantity} Ticket(s)',
+                    value: Formatters.ticketCount(b.quantity),
                   ),
               ],
             ),

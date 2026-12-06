@@ -212,7 +212,7 @@ class _ResultViewState extends State<_ResultView> {
           DetailLine(
             icon: Icons.confirmation_number_outlined,
             label: 'Quantity',
-            value: '${b.quantity} Ticket(s)',
+            value: Formatters.ticketCount(b.quantity),
           ),
           DetailLine(
             icon: Icons.payments_outlined,

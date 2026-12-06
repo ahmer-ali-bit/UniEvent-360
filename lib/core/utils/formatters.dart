@@ -121,6 +121,13 @@ abstract final class Formatters {
       : '${(meters / 1000).toStringAsFixed(1)} km';
 
   /// `~15 min` / `~1 hr 20 min`
+  /// `1 ticket`, `3 tickets` — proper singular/plural.
+  static String tickets(int n) => n == 1 ? '1 ticket' : '$n tickets';
+
+  /// `1 Ticket`, `3 Tickets` (row labels).
+  static String ticketCount(int n) =>
+      n == 1 ? '1 Ticket' : '$n Tickets';
+
   static String duration(Duration d) {
     if (d.inMinutes < 60) return '~${d.inMinutes.clamp(1, 59)} min';
     final m = d.inMinutes.remainder(60);

@@ -1,4 +1,5 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/router/route_names.dart';
 import 'package:unievent_360/core/theme/app_theme.dart';
 import 'package:unievent_360/core/theme/theme_provider.dart';
+import 'package:unievent_360/data/models/system_analytics_models.dart';
 import 'package:unievent_360/data/repositories/admin_user_repository.dart';
 import 'package:unievent_360/data/repositories/analytics_repository.dart';
 import 'package:unievent_360/data/repositories/stats_repository.dart';
@@ -28,6 +30,16 @@ class _Online extends ConnectivityService {
 
   @override
   Stream<bool> get onStatusChange => const Stream.empty();
+}
+
+/// Quota fails the way a denied read / missing index does in production.
+class _DeniedQuota extends SystemAnalyticsRepository {
+  _DeniedQuota({super.firestore, super.clock});
+
+  @override
+  Future<QuotaSnapshot> quota({bool force = false}) => Future.error(
+    FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+  );
 }
 
 /// M31 — System Analytics (phone / small / web, every tab).
@@ -56,6 +68,7 @@ void main() {
     Size size = phone,
     String location = RouteNames.systemAnalytics,
     bool firebase = true,
+    bool brokenQuota = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -94,7 +107,11 @@ void main() {
             create: (_) => ConnectivityProvider(_Online()),
           ),
           Provider<SystemAnalyticsRepository?>.value(
-            value: firebase ? systemRepo(store) : null,
+            value: !firebase
+                ? null
+                : brokenQuota
+                ? _DeniedQuota(firestore: store, clock: () => systemNow)
+                : systemRepo(store),
           ),
           Provider<AnalyticsRepository?>.value(
             value: firebase
@@ -141,6 +158,22 @@ void main() {
   }
 
   group('Overview', () {
+    testWidgets('a failing block tells which query failed (QA-B1)', (
+      tester,
+    ) async {
+      await pump(tester, brokenQuota: true);
+      // The page still renders; only the broken block is called out.
+      expect(find.text('System Analytics'), findsOneWidget);
+      expect(find.byType(SysKpiCard), findsNWidgets(4));
+      expect(find.text('One section could not load'), findsOneWidget);
+      expect(
+        find.textContaining('Firebase usage · permission-denied'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('phone: KPIs, chart, departments, leaders, quota', (
       tester,
     ) async {

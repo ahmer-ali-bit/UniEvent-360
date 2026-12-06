@@ -234,8 +234,8 @@ class _SystemViewState extends State<_SystemView> {
   // ───────────────────────── Overview ─────────────────────────
 
   List<Widget> _overview(SystemAnalyticsProvider a, bool wide) {
-    final o = a.overview!;
-    final q = a.quota!;
+    final o = a.overviewOrEmpty;
+    final q = a.quotaOrEmpty;
     final test = _testOnly(a.months);
     final money = _money(test);
     final last = a.months.length < 2
@@ -244,6 +244,7 @@ class _SystemViewState extends State<_SystemView> {
             money(a.months.last),
             money(a.months[a.months.length - 2]),
           );
+    final thisMonth = a.months.isEmpty ? 0 : money(a.months.last);
     final revenue = test ? o.revenue.sandbox : o.revenue.total;
     final departments = a.departmentRows;
     return _spaced([
@@ -267,9 +268,7 @@ class _SystemViewState extends State<_SystemView> {
           color: AppColors.primary,
           text: last == null ? '—' : ReportLogic.trendLabel(last),
           caption: 'Revenue vs last month',
-          note:
-              '${Formatters.currencyCompact(money(a.months.last))} '
-              'this month',
+          note: '${Formatters.currencyCompact(thisMonth)} this month',
           spark: SystemLogic.tail(SystemLogic.growth(a.months, money)),
         ),
         SysKpiCard(
@@ -507,7 +506,7 @@ class _SystemViewState extends State<_SystemView> {
   // ───────────────────────── Events ─────────────────────────
 
   List<Widget> _events(SystemAnalyticsProvider a, bool wide) {
-    final o = a.overview!;
+    final o = a.overviewOrEmpty;
     final rating = o.events.rating;
     return _spaced([
       _kpis([
@@ -629,7 +628,7 @@ class _SystemViewState extends State<_SystemView> {
   // ───────────────────────── Revenue ─────────────────────────
 
   List<Widget> _revenue(SystemAnalyticsProvider a, bool wide) {
-    final r = a.overview!.revenue;
+    final r = a.overviewOrEmpty.revenue;
     final mix = [
       Slice('Live', r.live, MonthlyTrendChart.live),
       Slice('Cash', r.cash, MonthlyTrendChart.cash),
@@ -645,8 +644,8 @@ class _SystemViewState extends State<_SystemView> {
           value: r.live,
           formatter: rs,
           caption: a.period.label,
-          trend: a.overview!.revenueTrend,
-          note: a.overview!.versus,
+          trend: a.overviewOrEmpty.revenueTrend,
+          note: a.overviewOrEmpty.versus,
           spark: _series((x) => x.live),
         ),
         SysKpiCard(
@@ -795,7 +794,7 @@ class _SystemViewState extends State<_SystemView> {
   // ───────────────────────── Firebase ─────────────────────────
 
   List<Widget> _firebase(SystemAnalyticsProvider a, bool wide) {
-    final q = a.quota!;
+    final q = a.quotaOrEmpty;
     return _spaced([
       QuotaStatusCard(quota: q),
       const InfoBanner(
@@ -862,16 +861,73 @@ class _SystemViewState extends State<_SystemView> {
       return ErrorState(message: e.message, onRetry: a.refresh);
     }
     if (!a.ready) return _loading();
-    final children = switch (a.tab) {
-      SystemTab.overview => _overview(a, wide),
-      SystemTab.users => _users(a, wide),
-      SystemTab.events => _events(a, wide),
-      SystemTab.revenue => _revenue(a, wide),
-      SystemTab.firebase => _firebase(a, wide),
-    };
+    final children = <Widget>[
+      if (a.hasSectionErrors) _sectionBanner(a),
+      ...switch (a.tab) {
+        SystemTab.overview => _overview(a, wide),
+        SystemTab.users => _users(a, wide),
+        SystemTab.events => _events(a, wide),
+        SystemTab.revenue => _revenue(a, wide),
+        SystemTab.firebase => _firebase(a, wide),
+      },
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
+    );
+  }
+
+  /// Names the Overview blocks that failed, with their real error code, so a
+  /// half-loaded page explains itself (QA-B1: a blank page hid the cause).
+  Widget _sectionBanner(SystemAnalyticsProvider a) {
+    final p = context.palette;
+    final entries = a.sectionErrors.entries.toList();
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.12),
+        borderRadius: AppRadius.brMd,
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                size: 18,
+                color: AppColors.warning,
+              ),
+              AppSpacing.h8,
+              Expanded(
+                child: Text(
+                  entries.length == 1
+                      ? 'One section could not load'
+                      : '${entries.length} sections could not load',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: a.refresh,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+          AppSpacing.v4,
+          for (final e in entries)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '${e.key} · ${e.value.code} — ${e.value.message}',
+                style: AppTextStyles.caption.copyWith(color: p.textSecondary),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
