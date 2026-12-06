@@ -90,8 +90,11 @@ class _SavedViewState extends State<_SavedView> {
 
   Future<void> _remove(SavedItem i) async {
     final e = i.event;
-    if (e != null && !SavedLogic.isPast(i, DateTime.now())) {
-      return toggleSaved(context, e);
+    // Use the provider's clock (the one the whole screen renders with), so
+    // "past" cannot be judged differently from what the card shows.
+    final now = context.read<SavedEventsProvider>().now;
+    if (e != null && !SavedLogic.isPast(i, now)) {
+      return toggleSaved(context, e, now: now);
     }
     if (!_removing.add(i.id)) return;
     try {
