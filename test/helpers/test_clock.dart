@@ -72,3 +72,8 @@ String shiftedMonthAgo(int n) {
   final d = DateTime.utc(p.year, p.month - n, 1);
   return '${d.year}${_two(d.month)}';
 }
+
+/// Plain calendar day (no timezone maths) of a shifted 2026 date — use it where
+/// an API expects "a day" rather than an instant, e.g. custom ranges.
+DateTime shiftDate(int month, int day) =>
+    DateTime.utc(2026, month, day).add(monthShift);

@@ -146,8 +146,8 @@ void main() {
     expect(p.levels, isNotNull);
     await p.setRange(
       ReportRange.custom,
-      from: shiftPkt(9, 1),
-      to: shiftPkt(9, 30),
+      from: shiftDate(9, 1),
+      to: shiftDate(9, 30),
     );
     expect(p.period.range, ReportRange.custom);
     expect(p.overview!.revenue.total, 600);

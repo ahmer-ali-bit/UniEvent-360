@@ -71,8 +71,8 @@ void main() {
       expect(p.data!.totalRevenue, 4300);
       await p.setRange(
         ReportRange.custom,
-        from: shiftPkt(10, 18),
-        to: shiftPkt(10, 19),
+        from: shiftDate(10, 18),
+        to: shiftDate(10, 19),
       );
       expect(p.period.label, contains('18 Oct'));
       expect(p.period.label, contains('19 Oct'));

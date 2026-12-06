@@ -117,8 +117,8 @@ void main() {
     test('custom range is inclusive of both PKT days', () async {
       final f = const AuditFilter().withSpan(
         AuditSpan.custom,
-        from: shiftPkt(9, 1),
-        to: shiftPkt(9, 10),
+        from: shiftDate(9, 1),
+        to: shiftDate(9, 10),
       );
       expect(ids((await repo.logs(f, now: auditNow)).items), ['log-old']);
     });
