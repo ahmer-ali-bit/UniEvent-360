@@ -8,6 +8,7 @@ import 'package:unievent_360/data/services/device_meta_service.dart';
 import 'package:unievent_360/features/audit/logic/audit_logic.dart';
 
 import '../helpers/audit_fakes.dart';
+import '../helpers/test_clock.dart';
 
 void main() {
   late FakeFirebaseFirestore db;
@@ -116,8 +117,8 @@ void main() {
     test('custom range is inclusive of both PKT days', () async {
       final f = const AuditFilter().withSpan(
         AuditSpan.custom,
-        from: DateTime(2026, 9, 1),
-        to: DateTime(2026, 9, 10),
+        from: shiftPkt(9, 1),
+        to: shiftPkt(9, 10),
       );
       expect(ids((await repo.logs(f, now: auditNow)).items), ['log-old']);
     });

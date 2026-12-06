@@ -6,6 +6,7 @@ import 'package:unievent_360/features/analytics/logic/analytics_logic.dart';
 import 'package:unievent_360/features/reports/logic/report_logic.dart';
 
 import '../helpers/analytics_fakes.dart';
+import '../helpers/test_clock.dart';
 
 void main() {
   late FakeFirebaseFirestore db;
@@ -24,14 +25,11 @@ void main() {
       expect(d.users, 7);
       expect(d.usersPrev, 4);
       expect(d.usersTrend, 75);
-      expect(d.growth, [
-        ('May', 0),
-        ('Jun', 2),
-        ('Jul', 2),
-        ('Aug', 3),
-        ('Sep', 4),
-        ('Oct', 7),
-      ]);
+      expect(
+        d.growth.map((g) => g.$2).toList(),
+        [0, 2, 2, 3, 4, 7],
+        reason: 'six two-month buckets, oldest first',
+      );
       expect(d.events.count, 4, reason: 'no future / draft / cancelled');
       expect(d.events.bookings, 20);
       expect(d.events.scanned, 12);
@@ -48,7 +46,11 @@ void main() {
         ('CS', 1),
         (AnalyticsLogic.facultyRow, 1),
       ]);
-      expect(d.versus, 'vs 1 Sep – 25 Sep');
+      expect(
+        d.versus,
+        'vs ${ReportLogic.day(shiftPkt(9, 1))} – '
+        '${ReportLogic.day(shiftPkt(9, 25))}',
+      );
       expect(d.reads, greaterThan(0));
     });
 
@@ -57,8 +59,8 @@ void main() {
       repo = analyticsRepo(db, clock: () => at);
       final p = ReportPeriod.of(ReportRange.thisMonth, at);
       final first = await repo.overview(p);
-      await db.doc('stats/daily_20261021').set({
-        'date': '20261021',
+      await db.doc('stats/daily_${shiftDayKey(10, 21)}').set({
+        'date': shiftDayKey(10, 21),
         'revenueLive': 800,
       });
       expect(identical(await repo.overview(p), first), isTrue);

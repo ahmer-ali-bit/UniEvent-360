@@ -10,6 +10,7 @@ import 'package:unievent_360/data/repositories/event_repository.dart';
 import 'package:unievent_360/features/events/logic/event_form_logic.dart';
 
 import '../helpers/event_fakes.dart';
+import '../helpers/test_clock.dart';
 import '../helpers/user_admin_fakes.dart';
 import '../helpers/venue_fakes.dart';
 
@@ -38,7 +39,7 @@ void main() {
   Future<List<VenueSlot>> slots([String venue = 'v1']) async => [
     for (final m
         in (await doc(
-                  FirestorePaths.venueSchedule(venue, '20261105'),
+                  FirestorePaths.venueSchedule(venue, shiftDayKey(11, 5)),
                 ))?['slots']
                 as List? ??
             const [])
@@ -73,7 +74,7 @@ void main() {
     test('fetchDrafts: own drafts, newest first; delete', () async {
       await seedEvents(db, [
         testEvent('a', draftStep: 1),
-        testEvent('b', draftStep: 2, updated: DateTime.utc(2026, 10, 25)),
+        testEvent('b', draftStep: 2, updated: shiftPkt(10, 25)),
         testEvent('c', organizerId: 'other'),
         testEvent('p', status: EventStatus.pending),
       ]);
@@ -93,8 +94,8 @@ void main() {
         testEvent(
           'old',
           status: EventStatus.approved,
-          start: DateTime.utc(2026, 10, 1, 5),
-          end: DateTime.utc(2026, 10, 1, 8),
+          start: shiftPkt(10, 1, 5),
+          end: shiftPkt(10, 1, 8),
         ),
         testEvent('pen', status: EventStatus.pending),
         testEvent('rej', status: EventStatus.rejected),
