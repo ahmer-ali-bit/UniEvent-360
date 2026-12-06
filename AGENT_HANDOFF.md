@@ -607,6 +607,25 @@ All merged to `main` (PRs #8, #9), CI green on every push (analyze + full tests 
   QA-B1 still shows a banner on the Mac, it is a **rules/deploy** problem, and the banner names the
   exact block.
 
+### Late-evening addendum (same session, PR #10)
+
+CI started failing **only on the docs commit** — same test code that had just passed. That turned out to
+expose two real bugs, not just flake:
+
+1. **`BookmarkProvider._write` debounce used the injectable clock.** The 500 ms double-tap guard compared
+   against the same clock the UI uses. Any clock that does not advance → every later tap on that event is
+   silently dropped (Undo, swipe-to-remove dead). Now it measures real elapsed time.
+2. **`SavedEventsScreen._remove` judged "past" with `DateTime.now()`** while the whole screen renders with
+   the provider clock. A card shown as upcoming could take the "past" path (and the reverse). Now it uses
+   `SavedEventsProvider.now`, and `toggleSaved` takes the same `now`.
+
+Test hygiene: `SavedEventsScreen` now accepts an optional `clock` (same pattern as the providers) and the
+widget test pins the screen **and** all three providers (Bookmark / Discovery / SavedEvents) to one fixed
+10:00 PKT clock, so the suite no longer flips after 22:00 PKT.
+
+**Lesson for the next session:** when a test fails only at certain hours, look for logic that mixes
+`DateTime.now()` with an injected clock — the bug is usually in the app, not the test.
+
 ## 14. Pending list (tell him all of this when he asks "kya baaki hai")
 
 1. QA walkthrough (Section 13). **QA-B1 code fix is done** — the page now names the failing query;
