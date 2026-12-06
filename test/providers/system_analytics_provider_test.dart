@@ -61,7 +61,7 @@ class _Share extends ReportPdfService {
 
 /// A repository whose quota block throws (a denied read in production).
 class _BrokenQuota extends SystemAnalyticsRepository {
-  _BrokenQuota(super.firestore);
+  _BrokenQuota(super.firestore, {super.clock});
   bool broken = true;
 
   @override
@@ -77,7 +77,7 @@ class _BrokenQuota extends SystemAnalyticsRepository {
 }
 
 class _BrokenAll extends _BrokenQuota {
-  _BrokenAll(super.firestore);
+  _BrokenAll(super.firestore, {super.clock});
 
   @override
   Future<List<MonthStats>> months({bool force = false}) => Future.error(
@@ -253,7 +253,7 @@ void main() {
   test('a failing block does not blank the page (QA-B1)', () async {
     // The quota block breaks (a denied read / missing index in production).
     final p = SystemAnalyticsProvider(
-      repo: _BrokenQuota(db),
+      repo: _BrokenQuota(db, clock: () => systemNow),
       analytics: AnalyticsRepository(firestore: db, clock: () => systemNow),
       users: AdminUserRepository(firestore: db, clock: () => systemNow),
       stats: StatsRepository(firestore: db),
@@ -295,7 +295,7 @@ void main() {
 
   test('every block failing → one page-level error', () async {
     final p = SystemAnalyticsProvider(
-      repo: _BrokenAll(db),
+      repo: _BrokenAll(db, clock: () => systemNow),
       analytics: _BrokenOverview(db, clock: () => systemNow),
       users: _BrokenUsers(db, clock: () => systemNow),
       stats: StatsRepository(firestore: db),
@@ -311,7 +311,7 @@ void main() {
   });
 
   test('a retry clears the section errors', () async {
-    final repo = _BrokenQuota(db);
+    final repo = _BrokenQuota(db, clock: () => systemNow);
     final p = SystemAnalyticsProvider(
       repo: repo,
       analytics: AnalyticsRepository(firestore: db, clock: () => systemNow),

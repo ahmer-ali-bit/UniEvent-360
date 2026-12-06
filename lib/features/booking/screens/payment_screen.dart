@@ -491,7 +491,7 @@ class _PaymentViewState extends State<_PaymentView> {
                     child: BookingEventCard(
                       title: b.eventTitle,
                       subtitle:
-                          'Qty: ${b.quantity} Ticket(s) · Tier: ${b.tierName}',
+                          'Qty: ${Formatters.ticketCount(b.quantity)} · Tier: ${b.tierName}',
                       startAt: b.eventStartAt,
                       imageUrl: p.event?.coverUrl ?? '',
                       thumb: 64,
