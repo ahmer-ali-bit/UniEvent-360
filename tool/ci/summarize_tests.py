@@ -88,12 +88,17 @@ def main(path: str) -> int:
         return 0
     # GitHub keeps only ~10 annotations per step, so publish ONE annotation
     # that carries every failure: title = count, body = "name :: detail" lines.
-    lines = [f"{name} :: {err[:600]}" for name, err in failures]
-    body = "\n".join(dict.fromkeys(lines))
-    if len(body) > 60000:
-        body = body[:59900] + "\n… more failures cut"
-    title = f"{len(failures)} test failures"
-    print(f"::error title={title}::{body}")
+    # Workflow commands are capped at 4096 chars each, so pack the failures
+    # into a few short annotations instead of one giant one.
+    lines = list(dict.fromkeys(f"- {name} :: {err[:150]}" for name, err in failures))
+    chunks: list[list[str]] = [[]]
+    for line in lines:
+        if sum(len(x) for x in chunks[-1]) + len(line) > 3400:
+            chunks.append([])
+        chunks[-1].append(line)
+    for i, chunk in enumerate(chunks[:10]):
+        title = f"{len(failures)} test failures ({i + 1}/{len(chunks)})"
+        print(f"::error title={title}::" + " | ".join(chunk))
     return 1
 
 
