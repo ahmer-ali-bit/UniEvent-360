@@ -27,7 +27,14 @@ void main() {
       expect(AnalyticsWindow.of(AnalyticsSpan.last3, now).start, pkt(8, 1, 0));
       expect(AnalyticsWindow.of(AnalyticsSpan.last6, now).start, pkt(5, 1, 0));
       final y = AnalyticsWindow.of(AnalyticsSpan.last12, now);
-      expect(y.start, pkt(11, 1).subtract(const Duration(days: 366)));
+      expect(
+        y.start,
+        DateUtilsX.fromPkt(
+          DateUtilsX.toPkt(pkt(10, 1)).year,
+          DateUtilsX.toPkt(pkt(10, 1)).month - 11,
+          1,
+        ),
+      );
     });
 
     test('custom: both days included, capped at today and 366 days', () {
@@ -80,7 +87,7 @@ void main() {
       final six = AnalyticsWindow.of(AnalyticsSpan.last6, now);
       final b = six.buckets(Granularity.monthly);
       expect(b.map((x) => x.label), [
-        for (var k = 5; k >= 0; k--)
+        for (var k = 0; k < 6; k++)
           DateFormat('MMM').format(
             DateTime.utc(
               DateUtilsX.toPkt(pkt(5, 1)).year,
@@ -127,7 +134,7 @@ void main() {
       );
       final ends = AnalyticsLogic.growthEnds(p);
       expect(ends.map((e) => e.$2), [
-        for (var k = 5; k >= 0; k--)
+        for (var k = 0; k < 6; k++)
           DateFormat('MMM').format(
             DateTime.utc(
               DateUtilsX.toPkt(pkt(5, 1)).year,

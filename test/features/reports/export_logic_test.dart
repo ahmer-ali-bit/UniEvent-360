@@ -10,29 +10,29 @@ void main() {
   group('ExportLogic.window', () {
     test('presets use whole PKT days and months', () {
       final w7 = ExportLogic.window(ExportRange.last7, reportNow);
-      expect(w7.start, pkt(10, 19));
-      expect(w7.end, pkt(10, 26));
+      expect(w7.start, pkt(10, 19, 0));
+      expect(w7.end, pkt(10, 26, 0));
       expect(w7.days, 7);
 
       final month = ExportLogic.window(ExportRange.lastMonth, reportNow);
-      expect(month.start, pkt(9, 1));
-      expect(month.end, pkt(10, 1));
+      expect(month.start, pkt(9, 1, 0));
+      expect(month.end, pkt(10, 1, 0));
       expect(
         month.label,
         ExportWindow(shiftPkt(9, 1), shiftPkt(10, 1)).label,
       );
 
       final q = ExportLogic.window(ExportRange.last3Months, reportNow);
-      expect(q.start, pkt(7, 1));
-      expect(q.end, pkt(10, 1));
+      expect(q.start, pkt(7, 1, 0));
+      expect(q.end, pkt(10, 1, 0));
 
       final year = ExportLogic.window(ExportRange.thisYear, reportNow);
-      expect(year.start, pkt(1, 1));
-      expect(year.end, pkt(10, 26));
+      expect(year.start, pkt(1, 1, 0));
+      expect(year.end, pkt(10, 26, 0));
     });
 
     test('January "last month" is December of last year', () {
-      final jan = pkt(12, 10).add(const Duration(days: 26)); // 5 Jan, next year
+      final jan = pkt(12, 10, 0).add(const Duration(days: 26)); // 5 Jan, next year
       final w = ExportLogic.window(ExportRange.lastMonth, jan);
       final dec = DateUtilsX.fromPkt(
         DateUtilsX.toPkt(jan).year - 1,
