@@ -42,7 +42,10 @@ jobs:
             grep -E "error •|warning •" /tmp/analyze.log | head -12 | sed 's/::/#/g' | while IFS= read -r line; do
               echo "::error::$line"
             done
-            tail -40 /tmp/analyze.log
+            # Always surface the tail too: a crash or a non-standard message must
+            # never leave us with a red run and no annotation.
+            tail -c 3000 /tmp/analyze.log > /tmp/analyze.tail
+            python3 tool/ci/annotate_tail.py /tmp/analyze.tail
           fi
           exit "$code"
 
