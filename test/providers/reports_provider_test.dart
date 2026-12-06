@@ -74,8 +74,11 @@ void main() {
         from: shiftDate(10, 18),
         to: shiftDate(10, 19),
       );
-      expect(p.period.label, contains('18 Oct'));
-      expect(p.period.label, contains('19 Oct'));
+      expect(
+        p.period.label,
+        '${ReportLogic.day(shiftDate(10, 18))} – '
+        '${ReportLogic.day(shiftDate(10, 19))}',
+      );
       expect(p.data!.totalRevenue, 2900);
     });
 
