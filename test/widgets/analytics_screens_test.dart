@@ -2,25 +2,28 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unievent_360/core/router/route_names.dart';
 import 'package:unievent_360/core/theme/app_theme.dart';
 import 'package:unievent_360/core/theme/theme_provider.dart';
+import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/data/repositories/analytics_repository.dart';
 import 'package:unievent_360/data/repositories/approval_repository.dart';
 import 'package:unievent_360/data/services/connectivity_service.dart';
 import 'package:unievent_360/features/analytics/logic/analytics_logic.dart';
-import 'package:unievent_360/features/reports/logic/report_logic.dart';
 import 'package:unievent_360/features/analytics/screens/admin_analytics_screen.dart';
 import 'package:unievent_360/features/analytics/screens/admin_report_screen.dart';
 import 'package:unievent_360/features/analytics/widgets/analytics_widgets.dart';
+import 'package:unievent_360/features/reports/logic/report_logic.dart';
 import 'package:unievent_360/providers/auth_provider.dart';
 import 'package:unievent_360/providers/connectivity_provider.dart';
 
 import '../helpers/analytics_fakes.dart';
 import '../helpers/approval_fakes.dart';
 import '../helpers/notification_fakes.dart';
+import '../helpers/test_clock.dart';
 
 class _Online extends ConnectivityService {
   @override
@@ -233,16 +236,19 @@ void main() {
       expect(find.text('Monthly'), findsOneWidget);
       expect(
         find.text(
-          AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow).label,
+          AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow).dates,
         ),
         findsOneWidget,
       );
       expect(find.text('Rs. 3.8K'), findsOneWidget);
       await scrollTo(tester, find.text('Month'));
-      expect(find.text('Oct'), findsWidgets);
+      final octLabel = DateFormat('MMM').format(
+        DateUtilsX.toPkt(AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow).lastDay),
+      );
+      expect(find.text(octLabel), findsWidgets);
       await scrollTo(tester, find.text('Export Report'));
       expect(rich('Workshop category grew by '), findsOneWidget);
-      expect(rich('Peak month: Oct with '), findsOneWidget);
+      expect(rich('Peak month: $octLabel with '), findsOneWidget);
       expect(find.text('PDF Report'), findsOneWidget);
       expect(find.text('CSV Data'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -257,7 +263,12 @@ void main() {
       await settle(tester);
       expect(find.text('Attendance Rate (%)'), findsOneWidget);
       await scrollTo(tester, find.text('Export Report'));
-      expect(rich('Best attendance: Sep at '), findsOneWidget);
+            final sepLabel = DateFormat('MMM').format(
+        DateUtilsX.toPkt(
+          DateTime.utc(2026, 9, 25).add(monthShift),
+        ),
+      );
+      expect(rich('Best attendance: $sepLabel at '), findsOneWidget);
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
       await settle(tester);
       await tester.tap(tab('Events'));
@@ -276,7 +287,7 @@ void main() {
       expect(find.text('Week'), findsOneWidget);
 
       await tester.tap(
-        find.text(AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow).label),
+        find.text(AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow).dates),
       );
       await settle(tester);
       await tester.tap(find.text('This month').last);
