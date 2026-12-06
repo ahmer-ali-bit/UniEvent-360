@@ -4,6 +4,7 @@ import 'package:unievent_360/features/discovery/logic/discovery_logic.dart';
 import 'package:unievent_360/features/discovery/logic/search_filter_state.dart';
 
 import '../../helpers/discovery_fakes.dart';
+import '../../helpers/test_clock.dart';
 
 void main() {
   final now = discoNow;
@@ -215,7 +216,7 @@ void main() {
         faculty: 'FOC',
       ),
       disco('foc', start: nov(30), level: EventLevel.faculty, faculty: 'FOC'),
-      disco('dec', start: DateTime.utc(2026, 12, 2, 5)),
+      disco('dec', start: DateTime.utc(2026, 12, 2, 5).add(discoShift)),
     ];
     List<String> run(SearchFilterState f, [SortOption s = SortOption.date]) =>
         ids(
@@ -256,8 +257,8 @@ void main() {
         run(
           SearchFilterState(
             date: DateFilter.custom,
-            from: DateTime(2026, 11, 10),
-            to: DateTime(2026, 11, 30),
+            from: shiftDate(11, 10),
+            to: shiftDate(11, 30),
           ),
         ),
         ['it', 'foc'],

@@ -8,6 +8,7 @@ import 'package:unievent_360/features/reports/logic/export_logic.dart';
 import 'package:unievent_360/features/reports/logic/report_builders.dart';
 
 import '../../helpers/export_fakes.dart';
+import '../../helpers/test_clock.dart';
 import '../../helpers/report_fakes.dart';
 import '../../helpers/user_admin_fakes.dart';
 
@@ -128,7 +129,7 @@ void main() {
     for (final t in ExportType.values) {
       final doc = _build(_data(t));
       expect(doc.title, t.label);
-      expect(doc.range, 'Oct 1 – Oct 25, 2026');
+      expect(doc.range, octWindow.label);
       expect(doc.generatedBy, 'Super Ahmer');
       expect(doc.kpis, isNotEmpty, reason: t.name);
       for (final b in doc.blocks.whereType<DocTable>()) {

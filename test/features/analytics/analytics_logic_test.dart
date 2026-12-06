@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/data/models/analytics_models.dart';
 import 'package:unievent_360/data/models/stats_models.dart';
@@ -33,26 +34,27 @@ void main() {
       final w = AnalyticsWindow.of(
         AnalyticsSpan.custom,
         now,
-        from: day(2026, 9, 1),
-        to: day(2026, 9, 30),
+        from: shiftDate(9, 1),
+        to: shiftDate(9, 30),
       );
       expect(w.start, pkt(9, 1, 0));
       expect(w.end, pkt(10, 1, 0));
-      expect(w.label, '1 Sep – 30 Sep 2026');
+      expect(w.label, '${ReportLogic.day(pkt(9, 1))} – ${ReportLogic.day(pkt(9, 30))} '
+          '${DateUtilsX.toPkt(pkt(9, 30)).year}');
 
       final future = AnalyticsWindow.of(
         AnalyticsSpan.custom,
         now,
-        from: day(2026, 10, 20),
-        to: day(2026, 12, 31),
+        from: shiftDate(10, 20),
+        to: shiftDate(12, 31),
       );
       expect(future.end, pkt(10, 26, 0));
 
       final long = AnalyticsWindow.of(
         AnalyticsSpan.custom,
         now,
-        from: day(2020, 1, 1),
-        to: day(2026, 10, 25),
+        from: shiftDate(10, 25).subtract(const Duration(days: 3000)),
+        to: shiftDate(10, 25),
       );
       expect(long.days, AnalyticsLogic.maxDays);
     });
@@ -77,22 +79,38 @@ void main() {
     test('monthly buckets: partial last month, year in labels when needed', () {
       final six = AnalyticsWindow.of(AnalyticsSpan.last6, now);
       final b = six.buckets(Granularity.monthly);
-      expect(b.map((x) => x.label), ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct']);
+      expect(b.map((x) => x.label), [
+        for (var k = 5; k >= 0; k--)
+          DateFormat('MMM').format(
+            DateTime.utc(
+              DateUtilsX.toPkt(pkt(5, 1)).year,
+              DateUtilsX.toPkt(pkt(5, 1)).month + k,
+            ),
+          ),
+      ]);
       expect(b.last.start, pkt(10, 1, 0));
       expect(b.last.end, six.end);
 
       final year = AnalyticsWindow.of(AnalyticsSpan.last12, now);
       final y = year.buckets(Granularity.monthly);
       expect(y, hasLength(12));
-      expect(y.first.label, "Nov '25");
-      expect(y.last.label, "Oct '26");
+      expect(
+        y.first.label,
+        DateFormat("MMM ''yy").format(
+          DateTime.utc(
+            DateUtilsX.toPkt(pkt(10, 1)).year,
+            DateUtilsX.toPkt(pkt(10, 1)).month - 11,
+          ),
+        ),
+      );
+      expect(y.last.label, DateFormat("MMM ''yy").format(DateUtilsX.toPkt(pkt(10, 1))));
     });
 
     test('daily + weekly buckets cover the window', () {
       final m = AnalyticsWindow.of(AnalyticsSpan.thisMonth, now);
       final d = m.buckets(Granularity.daily);
       expect(d, hasLength(25));
-      expect(d.first.label, '1 Oct');
+      expect(d.first.label, ReportLogic.day(pkt(10, 1)));
       final w = m.buckets(Granularity.weekly);
       expect(w, hasLength(4));
       expect(w.last.start, pkt(10, 22, 0));
@@ -103,9 +121,20 @@ void main() {
   group('AnalyticsLogic', () {
     test('versus + growth ends', () {
       final p = ReportPeriod.of(ReportRange.thisMonth, now);
-      expect(AnalyticsLogic.versus(p.previous), 'vs 1 Sep – 25 Sep');
+      expect(
+        AnalyticsLogic.versus(p.previous),
+        'vs ${ReportLogic.day(pkt(9, 1))} – ${ReportLogic.day(pkt(9, 25))}',
+      );
       final ends = AnalyticsLogic.growthEnds(p);
-      expect(ends.map((e) => e.$2), ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct']);
+      expect(ends.map((e) => e.$2), [
+        for (var k = 5; k >= 0; k--)
+          DateFormat('MMM').format(
+            DateTime.utc(
+              DateUtilsX.toPkt(pkt(5, 1)).year,
+              DateUtilsX.toPkt(pkt(5, 1)).month + k,
+            ),
+          ),
+      ]);
       expect(ends.first.$1, pkt(6, 1, 0));
       expect(ends.last.$1, p.end);
     });

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unievent_360/core/constants/enums.dart';
+import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/features/certificates/logic/certificate_art.dart';
 import 'package:unievent_360/features/certificates/logic/certificate_logic.dart';
 
@@ -161,8 +162,14 @@ void main() {
       expect(u.queryParameters['startTask'], 'CERTIFICATION_NAME');
       expect(u.queryParameters['name'], contains('AI Day'));
       expect(u.queryParameters['organizationName'], 'UniEvent 360 – IUB');
-      expect(u.queryParameters['issueYear'], '2026');
-      expect(u.queryParameters['issueMonth'], '10');
+      expect(
+        u.queryParameters['issueYear'],
+        '${DateUtilsX.toPkt(certNow).year}',
+      );
+      expect(
+        u.queryParameters['issueMonth'],
+        '${DateUtilsX.toPkt(certNow).month}',
+      );
       expect(u.queryParameters['certId'], c.code);
     });
   });
