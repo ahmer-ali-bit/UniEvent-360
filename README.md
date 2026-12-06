@@ -1,17 +1,79 @@
-# unievent_360
+# UniEvent 360
 
-A new Flutter project.
+University event management and QR ticketing app for **The Islamia University of Bahawalpur (IUB)**.
+Built with **Flutter** (Android, iOS, Web) and **Firebase (free Spark plan)**.
+
+> Final Year Project · BS Information Technology · Department of IT, IUB
+> **Developer:** Ahmer Ali (S23BINFT1M01017) · **Supervisor:** Sir Wahaj Ali
+
+---
+
+## Features
+
+- IUB email sign-up with email verification and password reset
+- Five roles: **Student, Volunteer, Organizer, Admin, Super Admin**
+- Department / faculty / university-level events with an admin approval flow
+- Event creation with venue map picker (OpenStreetMap, no billing)
+- Seat booking with secure payment verification (sandbox, live manual verify, offline)
+- Encrypted, signed QR tickets with volunteer scanner and live attendance
+- Organizer reports, admin dashboards and system analytics
+- Notifications, saved events, reviews, gallery, audit log
+- Responsive phone, tablet and web layouts with smooth animations
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| App | Flutter, Dart, Provider, go_router |
+| Backend | Firebase Auth, Cloud Firestore, Firebase Hosting (Spark plan) |
+| Images | Cloudinary (free unsigned upload) |
+| Maps | flutter_map + OpenStreetMap / Photon |
+| Testing | flutter_test, mocktail, fake_cloud_firestore, Firestore emulator |
+
+## Project Structure
+
+```
+lib/
+  core/        config, theme, widgets, router, utils
+  features/    auth, events, booking, tickets, scanner, approvals, users, ...
+test/          unit + widget tests
+tool/          setup scripts and Firestore rules tests
+hosting/       email action page (Firebase Hosting)
+firestore.rules, firestore.indexes.json
+```
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+1. **Clone and install packages**
+   ```bash
+   git clone https://github.com/ahmer-ali-bit/UniEvent-360.git
+   cd UniEvent-360
+   flutter pub get
+   ```
+2. **Connect Firebase** (creates `lib/firebase_options.dart` and platform configs)
+   ```bash
+   dart pub global activate flutterfire_cli
+   flutterfire configure --platforms=android,ios,web
+   ```
+3. **Create `env.json`** from `env.example.json` and fill in your own values.
+4. **Run**
+   ```bash
+   flutter run --dart-define-from-file=env.json
+   ```
 
-A few resources to get you started if this is your first Flutter project:
+## Testing
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter analyze
+flutter test --concurrency=1
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Security Notes
+
+- `env.json` and Firebase config files are **not** committed.
+- All data access is enforced by `firestore.rules` (role and scope based).
+- Paid bookings can never be confirmed by the client itself.
+
+---
+
+© 2026 Ahmer Ali · The Islamia University of Bahawalpur
