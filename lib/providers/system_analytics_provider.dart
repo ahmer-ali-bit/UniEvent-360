@@ -6,6 +6,7 @@ import '../core/constants/enums.dart';
 import '../core/constants/event_categories.dart';
 import '../core/errors/app_exception.dart';
 import '../core/errors/error_mapper.dart';
+import '../core/utils/logger.dart';
 import '../data/models/analytics_models.dart';
 import '../data/models/stats_models.dart';
 import '../data/models/system_analytics_models.dart';
@@ -64,6 +65,7 @@ class SystemAnalyticsProvider extends ChangeNotifier {
 
   bool _loading = true;
   AppException? _error;
+  final Map<String, AppException> _sectionErrors = {};
   final Set<SystemTab> _extrasLoading = {};
   AppException? _extrasError;
   bool _exporting = false;
@@ -88,11 +90,44 @@ class SystemAnalyticsProvider extends ChangeNotifier {
   GlobalStats? get global => _global;
   bool get loading => _loading;
   AppException? get error => _error;
+
+  /// Which Overview block failed and why, e.g. `{'Top performers': 403}`.
+  /// Empty when everything loaded (also after a successful retry).
+  Map<String, AppException> get sectionErrors => Map.unmodifiable(_sectionErrors);
+  bool get hasSectionErrors => _sectionErrors.isNotEmpty;
   bool get extrasLoading => _extrasLoading.contains(_tab);
   AppException? get extrasError => _extrasError;
   bool get exporting => _exporting;
 
-  bool get ready => _overview != null && _quota != null;
+  /// True once the Overview has something to show. Blocks that failed are
+  /// listed in [sectionErrors] and render as a small "could not load" card.
+  bool get ready => _overview != null || _quota != null;
+
+  /// The overview, or an empty one so the page still renders when the KPI
+  /// query is the block that failed.
+  AnalyticsOverview get overviewOrEmpty =>
+      _overview ??
+      AnalyticsOverview(
+        period: _period,
+        growth: const [],
+        usersPrev: 0,
+        events: EventAgg.zero,
+        eventsPrev: EventAgg.zero,
+        revenue: RevenueAgg.zero,
+        revenuePrev: RevenueAgg.zero,
+        departments: const [],
+        at: now,
+        reads: 0,
+      );
+
+  /// Firebase usage, or zeros when that block failed.
+  QuotaSnapshot get quotaOrEmpty =>
+      _quota ??
+      QuotaSnapshot(
+        counts: const {},
+        days: [for (final k in SystemLogic.lastDays(now)) DailyStats(date: k)],
+        at: now,
+      );
   int get totalUsers => _quota?.users ?? 0;
   List<(String, int)> get departmentRows =>
       SystemLogic.departments(_departments, totalUsers);
@@ -104,6 +139,9 @@ class SystemAnalyticsProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Loads the Overview. Every block is loaded on its own so one failing
+  /// query (a missing index, a denied read…) can not blank the whole page:
+  /// the blocks that work still render and [sectionErrors] names the rest.
   Future<void> load({bool force = false}) async {
     final repo = _repo;
     final analytics = _analytics;
@@ -111,6 +149,7 @@ class SystemAnalyticsProvider extends ChangeNotifier {
     final ticket = ++_ticket;
     _loading = true;
     _error = null;
+    _sectionErrors.clear();
     _notify();
     if (repo == null || analytics == null || users == null) {
       _error = AppException.permission();
@@ -118,38 +157,87 @@ class SystemAnalyticsProvider extends ChangeNotifier {
       _notify();
       return;
     }
-    try {
-      final period = _period;
-      final r = await Future.wait<Object>([
-        analytics.overview(period, force: force),
-        repo.months(force: force),
-        users.countSignedInSince(now.subtract(const Duration(hours: 24))),
-        repo.departments(force: force),
-        Future.wait([
-          for (final c in EventCategories.all)
-            analytics.heldCount(period.start, period.end, category: c.id),
-        ]),
-        repo.top(viewer: _viewer, force: force),
-        repo.quota(force: force),
-      ]);
-      if (ticket != _ticket) return;
-      _overview = r[0] as AnalyticsOverview;
-      _months = r[1] as List<MonthStats>;
-      _activeDay = r[2] as int;
-      _departments = r[3] as Map<String, int>;
-      final cats = r[4] as List<int>;
-      _categories = [
-        for (final (i, c) in EventCategories.all.indexed) (c.label, cats[i]),
-      ];
-      _top = r[5] as TopPerformers;
-      _quota = r[6] as QuotaSnapshot;
-    } catch (e, st) {
-      if (ticket != _ticket) return;
-      _error = ErrorMapper.map(e, st);
+    final period = _period;
+    final sections =
+        <(String, Future<Object> Function(), void Function(Object))>[
+          (
+            'KPIs',
+            () => analytics.overview(period, force: force),
+            (v) => _overview = v as AnalyticsOverview,
+          ),
+          (
+            'Months',
+            () => repo.months(force: force),
+            (v) => _months = (v as List).cast<MonthStats>(),
+          ),
+          (
+            'Active users',
+            () => users.countSignedInSince(
+              now.subtract(const Duration(hours: 24)),
+            ),
+            (v) => _activeDay = v as int,
+          ),
+          (
+            'Departments',
+            () => repo.departments(force: force),
+            (v) => _departments = (v as Map).cast<String, int>(),
+          ),
+          (
+            'Categories',
+            () => Future.wait([
+              for (final c in EventCategories.all)
+                analytics.heldCount(period.start, period.end, category: c.id),
+            ]),
+            (v) => _categories = [
+              for (final (i, c) in EventCategories.all.indexed)
+                (c.label, (v as List<int>)[i]),
+            ],
+          ),
+          (
+            'Top performers',
+            () => repo.top(viewer: _viewer, force: force),
+            (v) => _top = v as TopPerformers,
+          ),
+          (
+            'Firebase usage',
+            () => repo.quota(force: force),
+            (v) => _quota = v as QuotaSnapshot,
+          ),
+        ];
+    for (final (label, run, apply) in sections) {
+      try {
+        final value = await run();
+        if (ticket != _ticket) return;
+        apply(value);
+        _notify();
+      } catch (e, st) {
+        if (ticket != _ticket) return;
+        _recordSectionError(label, e, st);
+      }
+    }
+    if (ticket != _ticket) return;
+    // Nothing rendered at all → the page-level error state is the right UI.
+    if (!ready) {
+      _error =
+          _sectionErrors.values.firstOrNull ??
+          AppException('unknown', 'Could not load System Analytics.');
     }
     _loading = false;
     _notify();
     if (_error == null) await _loadExtras(_tab, force: force);
+  }
+
+  /// Remembers which block failed and why (shown in the UI + the console),
+  /// so a red page tells us the exact query instead of a blank guess.
+  void _recordSectionError(String section, Object error, StackTrace stack) {
+    final mapped = ErrorMapper.map(error, stack);
+    _sectionErrors[section] = mapped;
+    AppLogger.e(
+      'System Analytics "$section" failed: ${mapped.code} — ${mapped.message}',
+      error: error,
+      stackTrace: stack,
+      tag: 'M31',
+    );
   }
 
   Future<void> refresh() => load(force: true);

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/errors/app_exception.dart';
@@ -55,6 +56,64 @@ class _Share extends ReportPdfService {
     this.csv = csv;
     shared.add(fileName);
   }
+}
+
+
+/// A repository whose quota block throws (a denied read in production).
+class _BrokenQuota extends SystemAnalyticsRepository {
+  _BrokenQuota(super.firestore);
+  bool broken = true;
+
+  @override
+  Future<QuotaSnapshot> quota({bool force = false}) async {
+    if (broken) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+      );
+    }
+    return super.quota(force: force);
+  }
+}
+
+class _BrokenAll extends _BrokenQuota {
+  _BrokenAll(super.firestore);
+
+  @override
+  Future<List<MonthStats>> months({bool force = false}) => Future.error(
+    FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+  );
+
+  @override
+  Future<Map<String, int>> departments({bool force = false}) => Future.error(
+    FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+  );
+
+  @override
+  Future<TopPerformers> top({required String viewer, bool force = false}) =>
+      Future.error(
+        FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+      );
+}
+
+class _BrokenOverview extends AnalyticsRepository {
+  _BrokenOverview(super.firestore, {super.clock});
+
+  @override
+  Future<AnalyticsOverview> overview(ReportPeriod period, {
+    bool force = false,
+  }) => Future.error(
+    FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+  );
+}
+
+class _BrokenUsers extends AdminUserRepository {
+  _BrokenUsers(super.firestore, {super.clock});
+
+  @override
+  Future<int> countSignedInSince(DateTime since) => Future.error(
+    FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+  );
 }
 
 /// M31 — System Analytics provider.
@@ -188,6 +247,87 @@ void main() {
     final p = make();
     await p.exportPdf();
     expect(share.shared, isEmpty);
+  });
+
+
+  test('a failing block does not blank the page (QA-B1)', () async {
+    // The quota block breaks (a denied read / missing index in production).
+    final p = SystemAnalyticsProvider(
+      repo: _BrokenQuota(db),
+      analytics: AnalyticsRepository(firestore: db, clock: () => systemNow),
+      users: AdminUserRepository(firestore: db, clock: () => systemNow),
+      stats: StatsRepository(firestore: db),
+      viewer: 'sa',
+      pdf: pdf,
+      share: share,
+    );
+    addTearDown(p.dispose);
+    await p.load();
+    expect(p.loading, isFalse);
+    expect(p.error, isNull, reason: 'the page must still render');
+    expect(p.ready, isTrue);
+    expect(p.hasSectionErrors, isTrue);
+    expect(p.sectionErrors.keys, ['Firebase usage']);
+    expect(p.sectionErrors['Firebase usage']!.code, 'permission-denied');
+    // Everything else still loaded.
+    expect(p.overviewOrEmpty.revenue.total, 3200);
+    expect(p.months, hasLength(12));
+    expect(p.quotaOrEmpty.days, isNotEmpty);
+  });
+
+  test('a failing KPI block still renders the rest', () async {
+    final p = SystemAnalyticsProvider(
+      repo: systemRepo(db),
+      analytics: _BrokenOverview(db, clock: () => systemNow),
+      users: AdminUserRepository(firestore: db, clock: () => systemNow),
+      stats: StatsRepository(firestore: db),
+      viewer: 'sa',
+      pdf: pdf,
+      share: share,
+    );
+    addTearDown(p.dispose);
+    await p.load();
+    expect(p.error, isNull);
+    expect(p.sectionErrors.keys, ['KPIs']);
+    expect(p.months, hasLength(12), reason: 'other blocks still load');
+    expect(p.quota!.writesToday, 35);
+  });
+
+  test('every block failing → one page-level error', () async {
+    final p = SystemAnalyticsProvider(
+      repo: _BrokenAll(db),
+      analytics: _BrokenOverview(db, clock: () => systemNow),
+      users: _BrokenUsers(db, clock: () => systemNow),
+      stats: StatsRepository(firestore: db),
+      viewer: 'sa',
+      pdf: pdf,
+      share: share,
+    );
+    addTearDown(p.dispose);
+    await p.load();
+    expect(p.ready, isFalse);
+    expect(p.error, isNotNull);
+    expect(p.sectionErrors, isNotEmpty);
+  });
+
+  test('a retry clears the section errors', () async {
+    final repo = _BrokenQuota(db);
+    final p = SystemAnalyticsProvider(
+      repo: repo,
+      analytics: AnalyticsRepository(firestore: db, clock: () => systemNow),
+      users: AdminUserRepository(firestore: db, clock: () => systemNow),
+      stats: StatsRepository(firestore: db),
+      viewer: 'sa',
+      pdf: pdf,
+      share: share,
+    );
+    addTearDown(p.dispose);
+    await p.load();
+    expect(p.hasSectionErrors, isTrue);
+    repo.broken = false;
+    await p.refresh();
+    expect(p.hasSectionErrors, isFalse);
+    expect(p.quota!.writesToday, 35);
   });
 
   test('dispose during load is safe', () async {
