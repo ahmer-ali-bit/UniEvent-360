@@ -19,7 +19,7 @@ void main() {
       expect(month.end, pkt(10, 1));
       expect(
         month.label,
-        '${ExportWindow(shiftPkt(9, 1), shiftPkt(10, 1)).label}',
+        ExportWindow(shiftPkt(9, 1), shiftPkt(10, 1)).label,
       );
 
       final q = ExportLogic.window(ExportRange.last3Months, reportNow);
