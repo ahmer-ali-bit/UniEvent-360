@@ -2,10 +2,12 @@ name: Flutter CI
 
 # Verifies every push / PR: `flutter analyze` must be clean and all tests must pass.
 # lib/firebase_options.dart is git-ignored, so CI copies the placeholder from tool/ci/.
+# On failure the first failing tests are published as check-run annotations and the
+# raw log is kept as an artifact.
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -33,5 +35,30 @@ jobs:
       - run: flutter pub get
       - name: Analyze
         run: flutter analyze
+
       - name: Tests
-        run: flutter test --concurrency=1
+        run: |
+          set +e
+          flutter test --concurrency=1 > /tmp/test.log 2>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            # Short annotations (readable through the GitHub API).
+            grep -E '\[E\]|Test failed|Some tests failed' /tmp/test.log \
+              | head -10 | sed 's/::/#/g' | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+            echo "----- last 150 lines -----"
+            tail -150 /tmp/test.log
+          else
+            tail -5 /tmp/test.log
+          fi
+          exit "$code"
+
+      - name: Keep the test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-test-log
+          path: /tmp/test.log
+          if-no-files-found: ignore
+          retention-days: 3
