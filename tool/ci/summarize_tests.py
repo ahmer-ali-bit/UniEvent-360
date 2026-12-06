@@ -1,7 +1,7 @@
-"""Parse `flutter test --reporter json` output and print readable failures.
+"""Turn `flutter test --reporter json` into readable check annotations.
 
-Used by CI: every failing test becomes a check-run annotation so the failure
-can be read through the GitHub API without downloading the raw log.
+CI cannot download the raw job log, so every failing test is published as an
+annotation (title = test name, message = the first lines of its error).
 """
 
 import json
@@ -9,7 +9,6 @@ import sys
 
 def main(path: str) -> int:
     names: dict[int, str] = {}
-    suites: dict[int, str] = {}
     failures: list[tuple[str, str]] = []
     ok = 0
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -22,9 +21,7 @@ def main(path: str) -> int:
             except json.JSONDecodeError:
                 continue
             t = ev.get("type")
-            if t == "suite":
-                suites[ev["suite"]["id"]] = ev["suite"].get("path", "")
-            elif t == "testStart":
+            if t == "testStart":
                 test = ev["test"]
                 names[test["id"]] = test.get("name", "")
             elif t == "testDone":
@@ -32,15 +29,14 @@ def main(path: str) -> int:
                     ok += 1
             elif t == "error":
                 name = names.get(ev.get("testID"), "unknown test")
-                err = (ev.get("error") or "").strip().splitlines()
-                failures.append((name, err[0] if err else "error"))
+                text = " ".join((ev.get("error") or "").split())
+                failures.append((name, text[:900]))
 
     print(f"passed={ok} failed={len(failures)}")
     for name, err in failures:
-        print(f"FAILED :: {name} :: {err[:300]}")
-    for name, err in failures[:8]:
-        msg = f"{name} :: {err}".replace("\n", " ").replace("::", ":")[:900]
-        print(f"::error title=Test failed::{msg}")
+        title = f"FAILED {name}"[:120].replace("::", ":")
+        msg = err.replace("::", ":")
+        print(f"::error title={title}::{msg}")
     return 0 if not failures else 1
 
 if __name__ == "__main__":

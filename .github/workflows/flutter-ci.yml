@@ -39,10 +39,9 @@ jobs:
       - name: Tests
         run: |
           set +e
-          flutter test --concurrency=1 ${{ vars.TEST_PATHS || 'test' }} > /tmp/test.log 2>&1
+          flutter test --concurrency=1 --reporter json > /tmp/test.json 2>/tmp/test.err
           code=$?
-          python3 tool/ci/annotate_failures.py /tmp/test.log
-          tail -3 /tmp/test.log
+          python3 tool/ci/summarize_tests.py /tmp/test.json
           exit "$code"
 
       - name: Keep the test log
@@ -50,6 +49,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: flutter-test-log
-          path: /tmp/test.log
+          path: |
+            /tmp/test.json
+            /tmp/test.err
           if-no-files-found: ignore
           retention-days: 3
