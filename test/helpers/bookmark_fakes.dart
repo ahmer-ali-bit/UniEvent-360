@@ -5,6 +5,11 @@ import 'package:unievent_360/data/models/booking_models.dart';
 import 'package:unievent_360/data/models/event_model.dart';
 import 'package:unievent_360/data/models/user_extras.dart';
 import 'package:unievent_360/data/repositories/bookmark_repository.dart';
+import 'test_clock.dart';
+
+/// Whole-day shift that keeps the fixtures ahead of the real clock.
+final Duration bookmarkShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+
 
 /// A bookmark of [e] saved [ago] before [at].
 BookmarkModel bookmarkOf(
@@ -15,7 +20,7 @@ BookmarkModel bookmarkOf(
   eventId: e.id,
   title: e.title,
   startAt: e.startAt,
-  createdAt: (at ?? DateTime.utc(2026, 11, 1)).subtract(ago),
+  createdAt: (at ?? DateTime.utc(2026, 11, 1).add(bookmarkShift)).subtract(ago),
   venueName: e.venueName,
 );
 
@@ -70,7 +75,7 @@ class FakeBookmarkRepository extends BookmarkRepository {
   @override
   Future<void> add(String uid, EventModel e) => _write(() {
     adds++;
-    _list.insert(0, bookmarkOf(e, at: DateTime.utc(2026, 11, 2)));
+    _list.insert(0, bookmarkOf(e, at: DateTime.utc(2026, 11, 2).add(bookmarkShift)));
   });
 
   @override

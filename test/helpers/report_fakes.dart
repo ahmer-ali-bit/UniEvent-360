@@ -7,13 +7,18 @@ import 'package:unievent_360/data/models/event_model.dart';
 import 'package:unievent_360/data/repositories/report_repository.dart';
 
 import 'event_fakes.dart';
+import 'test_clock.dart';
+
+/// Whole-day shift that keeps the fixtures ahead of the real clock.
+final Duration reportShift = testShiftFrom(DateTime.utc(2026, 10, 25));
+
 
 /// Fixed "now" for M24 tests: 25 Oct 2026, 12:00 PM PKT.
-final DateTime reportNow = DateTime.utc(2026, 10, 25, 7);
+final DateTime reportNow = DateTime.utc(2026, 10, 25, 7).add(reportShift);
 
-/// [day] of [month] 2026 at [hour]:00 PKT.
+/// [day] of [month] 2026 at [hour]:00 PKT, moved by [reportShift].
 DateTime pkt(int month, int day, [int hour = 12]) =>
-    DateUtilsX.fromPkt(2026, month, day, hour);
+    DateUtilsX.fromPkt(2026, month, day, hour).add(reportShift);
 
 ReportRepository reportRepo(
   FakeFirebaseFirestore db, {

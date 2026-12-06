@@ -4,6 +4,11 @@ import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/constants/firestore_paths.dart';
 import 'package:unievent_360/data/models/user_model.dart';
 import 'package:unievent_360/data/services/staff_account_service.dart';
+import 'test_clock.dart';
+
+/// Whole-day shift that keeps the fixtures ahead of the real clock.
+final Duration userAdminShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+
 
 /// Records staff-login calls instead of using a second Firebase app.
 class FakeStaffAccounts extends StaffAccountService {
@@ -54,7 +59,7 @@ UserModel testUser(
     // Admins approve for the Department of IT unless a test says otherwise.
     scopeLevel: role == UserRole.admin ? EventLevel.department : null,
     scopeCode: role == UserRole.admin ? 'IT' : null,
-    createdAt: created ?? DateTime.utc(2026, 10, 1),
+    createdAt: created ?? DateTime.utc(2026, 10, 1).add(userAdminShift),
   );
 }
 

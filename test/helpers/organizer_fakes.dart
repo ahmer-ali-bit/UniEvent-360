@@ -6,6 +6,11 @@ import 'package:unievent_360/data/models/event_model.dart';
 import 'package:unievent_360/data/models/user_model.dart';
 
 import 'user_admin_fakes.dart';
+import 'test_clock.dart';
+
+/// Whole-day shift that keeps the fixtures ahead of the real clock.
+final Duration organizerShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+
 
 /// Organizer with M26 stats (department + events + ratings + since).
 Future<void> seedOrganizer(
@@ -133,7 +138,7 @@ Future<void> seedOrganizerWorld(FakeFirebaseFirestore db) async {
         UserRole.student,
         name: n,
         roll: 'S23BINFT1M0101$i',
-        created: DateTime.utc(2026, 10, 2, i),
+        created: DateTime.utc(2026, 10, 2, i).add(organizerShift),
       ),
       attended: i * 3,
     );

@@ -5,9 +5,14 @@ import 'package:unievent_360/core/constants/firestore_paths.dart';
 import 'package:unievent_360/data/models/user_model.dart';
 
 import 'user_admin_fakes.dart';
+import 'test_clock.dart';
+
+/// Whole-day shift that keeps the fixtures ahead of the real clock.
+final Duration auditShift = testShiftFrom(DateTime.utc(2026, 10, 20));
+
 
 /// M30 — fixed clock for repository / provider tests (Oct 20, 2026 PKT).
-final auditNow = DateTime.utc(2026, 10, 20, 10);
+final auditNow = DateTime.utc(2026, 10, 20, 10).add(auditShift);
 
 final auditSuper = testUser('sa', UserRole.superAdmin, name: 'Super Admin');
 final auditAdmin = testUser('ad', UserRole.admin, name: 'Sara Admin');
