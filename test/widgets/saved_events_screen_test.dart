@@ -24,24 +24,18 @@ const small = Size(320, 640);
 const web = Size(1440, 900);
 
 void main() {
-  // Real clock: the screen and the providers use DateTime.now().
+  // The screen uses the real clock, so every fixture sits at a whole number
+  // of days from today's LOCAL noon: the "Today" filter, the "Ended" section
+  // and the countdowns then behave the same at 09:00 and at 23:59.
   final now = DateTime.now();
-  DateTime inHours(int h) => now.add(Duration(hours: h));
+  final noon = DateTime(now.year, now.month, now.day, 12);
+  DateTime at(int days, [int hours = 0]) =>
+      noon.add(Duration(days: days, hours: hours));
 
-  final today = disco(
-    'e1',
-    title: 'AI Summit',
-    start: inHours(2),
-    end: inHours(4),
-  );
-  final soon = disco('e2', title: 'Code Fest', start: inHours(24 * 3));
-  final later = disco('e3', title: 'Hackathon', start: inHours(24 * 20));
-  final old = disco(
-    'old',
-    title: 'Old Fest',
-    start: inHours(-30),
-    end: inHours(-28),
-  );
+  final today = disco('e1', title: 'AI Summit', start: at(0, 2), end: at(0, 4));
+  final soon = disco('e2', title: 'Code Fest', start: at(3));
+  final later = disco('e3', title: 'Hackathon', start: at(20));
+  final old = disco('old', title: 'Old Fest', start: at(-30), end: at(-28));
 
   late FakeBookmarkRepository repo;
 
