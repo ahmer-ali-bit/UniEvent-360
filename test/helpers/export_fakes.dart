@@ -6,7 +6,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/constants/firestore_paths.dart';
-import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/data/models/booking_models.dart';
 import 'package:unievent_360/data/models/event_model.dart';
 import 'package:unievent_360/data/models/export_models.dart';
