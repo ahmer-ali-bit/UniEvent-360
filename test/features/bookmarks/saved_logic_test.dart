@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/data/models/booking_models.dart';
+import 'package:unievent_360/core/utils/formatters.dart';
 import 'package:unievent_360/data/models/event_model.dart';
 import 'package:unievent_360/features/bookmarks/logic/saved_logic.dart';
 
 import '../../helpers/bookmark_fakes.dart';
+import '../../helpers/test_clock.dart';
 import '../../helpers/discovery_fakes.dart';
 
 SavedItem item(EventModel e, {BookingModel? booking, bool gone = false}) =>
@@ -223,7 +225,7 @@ void main() {
         now,
         canRemind: true,
       );
-      expect(label, 'Reminder set for Nov 5, 2:00 PM');
+      expect(label, SavedLogic.reminderText(shiftPkt(11, 5, 14)));
       expect(tone, PillTone.reminder);
     });
 
@@ -264,7 +266,7 @@ void main() {
     );
     expect(
       SavedLogic.pastLabel(item(disco('a', start: nov(1), end: nov(1, 12)))),
-      'Ended · Nov 1, 2026',
+      'Ended · ${Formatters.date(shiftPkt(11, 1, 12))}',
     );
   });
 }

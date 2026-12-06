@@ -84,10 +84,17 @@ def main(path: str) -> int:
                 failures.append((name, f"{error} {detail}".strip()[:1200]))
 
     print(f"passed={ok} failed={len(failures)}")
-    for name, err in failures:
-        title = f"FAILED {name}"[:110].replace("::", ":")
-        print(f"::error title={title}::{err.replace('::', ':')}")
-    return 0 if not failures else 1
+    if not failures:
+        return 0
+    # GitHub keeps only ~10 annotations per step, so publish ONE annotation
+    # that carries every failure: title = count, body = "name :: detail" lines.
+    lines = [f"{name} :: {err[:600]}" for name, err in failures]
+    body = "\n".join(dict.fromkeys(lines))
+    if len(body) > 60000:
+        body = body[:59900] + "\n… more failures cut"
+    title = f"{len(failures)} test failures"
+    print(f"::error title={title}::{body.replace(chr(10), '%0A')}")
+    return 1
 
 
 if __name__ == "__main__":

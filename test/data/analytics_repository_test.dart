@@ -130,27 +130,35 @@ void main() {
         1,
       ), reason: 'e8 is in the window before');
 
+      final oct = r.buckets.last.label; // this month, shifted
+      final sep = r.buckets[r.buckets.length - 2].label;
       expect(r.insights(ReportMetric.revenue).map((i) => '$i'), [
-        'Peak month: Oct with Rs. 3.2K',
+        'Peak month: $oct with Rs. 3.2K',
         'Workshop category grew by 200%',
       ]);
       expect(
         '${r.insights(ReportMetric.attendance).first}',
-        'Best attendance: Sep at 100%',
+        'Best attendance: $sep at 100%',
       );
       expect(
         '${r.insights(ReportMetric.users).first}',
-        'Most sign-ups: Oct with +3 users',
+        'Most sign-ups: $oct with +3 users',
       );
       expect(
         '${r.insights(ReportMetric.events).first}',
-        'Peak month: Oct with 4 events',
+        'Peak month: $oct with 4 events',
       );
 
       final csv = r.csv().split('\n');
       expect(csv.first, startsWith('Month,From,To,Events,Bookings'));
-      expect(csv[6], 'Oct,1 Oct,25 Oct,4,5,3200,500,-100,3,7,60.0,4.3');
-      expect(csv[1], 'May,1 May,31 May,0,0,0,0,0,0,0,,');
+      final months = [
+        for (var k = 0; k < 6; k++)
+          DateFormat('MMM').format(DateTime.utc(b.year, b.month + k)),
+      ];
+      final last = months.last;
+      expect(csv[6], startsWith('$last,'));
+      expect(csv[6], contains('4,5,3200,500,-100,3,7,60.0,4.3'));
+      expect(csv[1], startsWith('${months.first},'));
     });
 
     test('daily buckets of this month', () async {

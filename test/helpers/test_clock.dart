@@ -6,13 +6,10 @@
 /// matched and calendar rollups landed in other months.
 ///
 /// [monthShift] slides the whole scenario forward by a whole number of
-/// calendar months, from the 1st of one 31-day month to the 1st of another.
-/// That keeps
-///   * the day-of-month of every fixture (`5 Nov` → `5 Jan`),
-///   * the distance between months,
-///   * every weekday (a 31/30-day month changes no weekday of `now`),
-/// while moving everything ahead of the real clock. `now`-based tests such as
-/// "next week" or "this month" therefore keep working forever.
+/// months AND a whole number of weeks, so day-of-month, month distance AND
+/// weekdays all stay exactly as written while the fixtures sit ahead of the
+/// real clock. `now`-based tests such as "next week" or "this month" keep
+/// working forever without touching a single fixture date.
 library;
 
 /// Whole-month slide applied to every 2026 fixture date.
@@ -28,21 +25,16 @@ DateTime get _fixtureStart => DateTime.utc(2026, 11, 1);
 Duration _computeMonthShift() {
   final real = DateTime.now().toUtc();
   final limit = DateTime.utc(real.year, real.month, real.day).add(_margin);
-  // The first 1st-of-a-31-day-month that is safely after the real clock.
-  var year = limit.year;
-  var month = limit.month + 1;
-  while (month > 12) {
-    month -= 12;
-    year += 1;
+  // The first 1st-of-a-31-day-month that is both safely ahead of the real
+  // clock AND a whole number of weeks away, so weekdays never move either.
+  for (var k = 1; k < 600; k++) {
+    final d = DateTime.utc(2026, 11 + k, 1);
+    if (!d.isAfter(limit)) continue;
+    final days = d.difference(_fixtureStart).inDays;
+    if (days % 7 != 0) continue;
+    return Duration(days: days);
   }
-  while (!_longMonths.contains(month)) {
-    month += 1;
-    if (month > 12) {
-      month = 1;
-      year += 1;
-    }
-  }
-  return DateTime.utc(year, month, 1).difference(_fixtureStart);
+  return const Duration(days: 7 * 52);
 }
 
 /// PKT instant of [month]/[day] 2026 at [hour], moved by [monthShift].
