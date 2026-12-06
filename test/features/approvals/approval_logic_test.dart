@@ -129,9 +129,10 @@ void main() {
 
   group('helpers', () {
     test('submittedAt = last pending entry, else updatedAt', () {
-      expect(ApprovalLogic.submittedAt(e), DateTime.utc(2026, 10, 20));
-      final plain = testEvent('x', updated: DateTime.utc(2026, 10, 25));
-      expect(ApprovalLogic.submittedAt(plain), DateTime.utc(2026, 10, 25));
+      final at = DateTime.utc(2026, 10, 20).add(eventShift);
+      expect(ApprovalLogic.submittedAt(e), at);
+      final plain = testEvent('x', updated: at.add(const Duration(days: 5)));
+      expect(ApprovalLogic.submittedAt(plain), at.add(const Duration(days: 5)));
     });
 
     test('averagePrice skips itself and free events', () {

@@ -315,16 +315,11 @@ maintenance mode, profile (avatar crop, interests, change password, delete accou
 
 ## 9. Sandbox setup for YOU (verify before every push)
 
-> **⚠️ Dec 6, 2026 — current Arena sandbox has NO Flutter/Dart and cannot install it.**
+> **⚠️ Dec 6, 2026 — the current Arena sandbox has NO Flutter/Dart and cannot install it.**
 > Network is allowlisted to `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org`,
-> `files.pythonhosted.org` only. So `storage.googleapis.com` (Flutter/Dart SDK, pub.dev, Adoptium JDK) and `dl.google.com`
-> are **blocked**, and pub packages cannot be fetched. `flutter analyze` / `flutter test` / the rules emulator **cannot run
-> here** right now — they must run on the user's Mac (Section 3 commands).
-> GitHub Actions is also not usable (the app's GitHub token cannot create workflow runs). Do not add `.github/workflows`.
-> Workflow until that changes: read the code very carefully, keep changes small, push to the session branch + PR into `main`,
-> then ask the user to run `flutter analyze && flutter test --concurrency=1` on the Mac and report.
-> If a future sandbox *does* have the network, the normal Section 9 commands work again (Flutter SDK from
-> `storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.44.0-stable.tar.xz`).
+> `files.pythonhosted.org` only, so `storage.googleapis.com` (Flutter/Dart SDK, pub.dev) and `dl.google.com` are blocked.
+> **However GitHub Actions DOES work here** — see Section 9b. Every push is verified by CI; no need to ask the user to run
+> `flutter analyze` / `flutter test` on the Mac. If a future sandbox has the full network, the commands below work again.
 
 The sandbox has about 2 GB RAM, so create a swap file first. A reset wipes /tmp, .cache, swap and node_modules.
 ```bash
@@ -389,7 +384,63 @@ Run them whenever `firestore.rules` changes. Add tests to `rules.test.mjs` for n
 
 ---
 
+## 9b. SANDBOX LIMITATION + CI (added 6 Dec 2026, IMPORTANT)
+
+The Arena sandbox can ONLY reach `github.com`, `api.github.com`, `codeload.github.com`,
+`registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`.
+**`storage.googleapis.com` / `pub.dev` / `dl.google.com` are blocked**, so the Flutter SDK
+can NOT be downloaded and `flutter pub get` / `flutter analyze` / `flutter test` can NOT run
+inside the sandbox. Do not waste a turn retrying (openssl SSL_ERROR_SYSCALL / EOF).
+
+**Verification therefore happens in GitHub Actions:**
+
+- `.github/workflows/flutter-ci.yml` — on every push: Flutter 3.44.0, copies
+  `tool/ci/firebase_options.placeholder.dart` → `lib/firebase_options.dart`, runs
+  `flutter analyze` and `flutter test --concurrency=1 --reporter json`.
+- `tool/ci/summarize_tests.py` turns the JSON report into check-run **annotations**
+  (`::error title=FAILED <test>`) because the raw job log is NOT downloadable from the sandbox.
+- Read results with:
+  ```bash
+  gh api "repos/ahmer-ali-bit/UniEvent-360/actions/runs?per_page=1" --jq '.workflow_runs[]|"\(.id) \(.status) \(.conclusion//"")"'
+  suite=$(gh api repos/ahmer-ali-bit/UniEvent-360/actions/runs/<RUN_ID> --jq .check_suite_id)
+  cr=$(gh api repos/ahmer-ali-bit/UniEvent-360/check-suites/$suite/check-runs --jq '.check_runs[0].id')
+  gh api repos/ahmer-ali-bit/UniEvent-360/check-runs/$cr/annotations --jq '.[]|"\(.title) :: \(.message)"'
+  ```
+- Analyzer errors are annotated too (same trick), so "analyze is clean" is verifiable.
+- Keep it green: never push without a green run.
+
+### Fixture clock (test/helpers/test_clock.dart)
+
+The old suite hard-coded October/November **2026** dates. Once the real clock passed them,
+~23 tests failed for no code reason (upcoming events became past, day keys/month rollups
+moved). Fix: every dated fixture adds `monthShift` — a whole number of **months AND weeks**,
+picked from the 1st of one 31-day month to the 1st of a later 31-day month whose distance is a
+multiple of 7. So day-of-month, month distance and weekdays all stay exactly as written while the
+scenario stays ≥ 10 days ahead of the real clock. `monthShift` grows over time on its own; never
+hard-code a shifted date or key.
+
+Helpers in `test/helpers/test_clock.dart`:
+`shiftPkt(month, day, [hour])` (a PKT instant), `shiftDate(month, day)` (a plain calendar day, for
+custom ranges), `shiftDayKey(month, day)` (`yyyyMMdd`), `shiftMonthKey(month)` (`yyyyMM`),
+`shiftedNow`, `shiftedMonthAgo(n)`.
+
+Rules for new tests:
+- Never write a literal `'2026…'` date/key in a shifted fixture, seed or expectation — always compute.
+- Prefer deriving the expectation from the object under test (`w.start`, `ExportWindow(...).label`),
+  but never make an assertion self-fulfilling (don't compare a label with that same label builder
+  unless something else pins the value too).
+
+Status: **DONE — the whole suite is green in CI (run 47653012057).** Analyze clean, all tests pass.
+
+---
+
 ## 10. GitHub workflow (agent ↔ user)
+
+- **Read:** clone the public repo (Section 9). Always `git pull` before you start new work.
+- **Push:** use the Arena **GitHub connector** (`list_connector_tools` with `github`, then use its tools to commit the changed files).
+  - Prefer committing straight to `main` if the tool allows it (the user wants it simple).
+  - If the connector works with a branch + Pull Request, open the PR and **merge it yourself** if a tool allows it. Otherwise give the
+    user the PR link and tell him to press "Merge pull request" → "Confirm merge".
 
 - **Read:** clone the public repo (Section 9). Always `git pull` before you start new work.
 - **Push (Dec 6, 2026 — worked out):** the Arena `github` connector is **not available** (`unsupported`). Use the pre-authenticated
@@ -464,18 +515,27 @@ Run them whenever `firestore.rules` changes. Add tests to `rules.test.mjs` for n
 
 ## 12. WHERE WE LEFT OFF (continue from here)
 
-**Session log — Dec 6, 2026 (new Arena chat):**
-- ✅ `AGENT_HANDOFF.md` committed to the repo root and merged into `main` (PR #2) — this file.
-- ⚠️ Sandbox has no Flutter and no way to install it (see the warning in Section 9). Verification is on the Mac for now.
-- ⏳ Waiting on the user: (a) the 4 restore-step results (Section 11), (b) the Chrome DevTools console error for **QA-B1**
-  (status + message of the failed Firestore request under Network → the one that is 400/403).
+As of 6 Dec 2026 (this chat):
 
-1. **Ask for the results** of the 4 restore steps above (Section 11) and help fix any error, step by step.
-2. When the app runs again on the Mac → **continue the QA walkthrough** (Section 13).
-3. Then fix **QA-B1** and any bugs found in QA.
-4. Then the remaining QA flows (student, volunteer, uniorg, vol1, ...).
+**Session log**
+- ✅ `AGENT_HANDOFF.md` at the repo root, merged into `main` (PR #2).
+- ✅ CI (`.github/workflows/flutter-ci.yml`) added, green: analyze clean + full test suite passing.
+- ✅ Time-dependent test suite fixed for good: `test/helpers/test_clock.dart` shifts every dated
+  fixture forward (whole months AND whole weeks), so day-of-month, month distance and weekdays all
+  stay as written. 23 date failures → 0, no app code changed.
+- ⏳ Waiting on the user: (a) results of the 4 restore steps (Section 11), (b) the Chrome DevTools
+  console error for **QA-B1**.
 
----
+**Next steps, in order**
+1. Merge PR #3 into `main` (identical work; if it conflicts because of this file, it is only docs).
+2. Ask for the results of the 4 restore steps (Section 11) and fix whatever fails.
+3. Continue the QA walkthrough (Section 13); fix **QA-B1** once the console error is known.
+4. Then the remaining QA flows (student, volunteer, organizers, admins, web layouts).
+
+### Sandbox facts worth remembering
+- Swap file: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
+- `gh` works as `ahmer-ali-bit`; `git push` to the Arena session branch works; **GitHub Actions works**.
+- Node/npm and `python3` are available; Flutter/Dart cannot be installed (blocked hosts).
 
 ## 13. QA walkthrough status
 
@@ -511,7 +571,8 @@ After the Mac reset the data is still in Firebase (cloud), so the accounts still
   settings, analytics), web layouts for every role, and responsiveness/overflow checks.
 
 **QA-B1:** System Analytics (SA, Chrome web, `/system/analytics`, "This Month") → the Overview tab shows "Something went
-wrong" (the generic `ErrorState` title) + Retry. An earlier fix did not solve it. Likely cause: real Firestore permissions/aggregates (the #11 side effect, where
+wrong" (the generic `ErrorState` title) + Retry. An earlier fix did not solve it. Likely cause: real Firestore
+permissions/aggregates (the #11 side effect, where
 whole-collection bookings/scans queries are denied for the SA) or a missing index. Files: `system_analytics_repository.dart`,
 `system_analytics_provider.dart`, `system_analytics_logic.dart`. The user said to fix it later ("bad mein fix krein ge"). Ask
 him for the browser console error (Chrome DevTools) when fixing.

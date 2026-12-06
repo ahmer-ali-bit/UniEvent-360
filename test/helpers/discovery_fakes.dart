@@ -6,12 +6,19 @@ import 'package:unievent_360/data/models/event_model.dart';
 import 'package:unievent_360/data/models/user_model.dart';
 import 'package:unievent_360/data/repositories/discovery_repository.dart';
 
-/// Fixed "now" for M05 tests: Tue 3 Nov 2026, 10:00 AM PKT.
-/// Week = Mon 2 Nov → Sun 8 Nov.
-final DateTime discoNow = DateTime.utc(2026, 11, 3, 5);
+import 'test_clock.dart';
 
-/// [day] Nov 2026 at [hour]:00 PKT.
-DateTime nov(int day, [int hour = 10]) => DateTime.utc(2026, 11, day, hour - 5);
+/// Whole-day shift that keeps the fixtures ahead of the real clock
+/// (anchored on the scenario's "now": Tue 3 Nov 2026, 10:00 AM PKT).
+final Duration discoShift = monthShift;
+
+/// "Now" of the M05 tests: Tue 3 Nov 2026, 10:00 AM PKT, moved to tomorrow.
+/// Week = Mon 2 Nov → Sun 8 Nov.
+final DateTime discoNow = DateTime.utc(2026, 11, 3, 5).add(discoShift);
+
+/// Day [day] of Nov 2026 at [hour]:00 PKT, moved by [discoShift].
+DateTime nov(int day, [int hour = 10]) =>
+    DateTime.utc(2026, 11, day, hour - 5).add(discoShift);
 
 /// A published event (approved, Rs. 300 / 500 unless [free]).
 EventModel disco(

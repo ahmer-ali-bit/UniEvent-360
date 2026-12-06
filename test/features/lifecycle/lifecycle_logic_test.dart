@@ -5,6 +5,7 @@ import 'package:unievent_360/features/lifecycle/logic/lifecycle_logic.dart';
 
 import '../../helpers/approval_fakes.dart';
 import '../../helpers/event_fakes.dart';
+import '../../helpers/test_clock.dart';
 
 void main() {
   final live = testEvent('e1', status: EventStatus.approved);
@@ -75,18 +76,21 @@ void main() {
     test('minutesOf and daySpan use PKT', () {
       expect(LifecycleLogic.minutesOf(nov5(10)), 600);
       expect(LifecycleLogic.daySpan(nov5(22), nov5(23)), 0);
-      expect(LifecycleLogic.daySpan(nov5(22), DateTime.utc(2026, 11, 6, 2)), 1);
+      expect(
+        LifecycleLogic.daySpan(nov5(22), shiftPkt(11, 6, 2)),
+        1,
+      );
     });
 
     test('slot builds PKT instants and rolls overnight ends', () {
-      final day = DateTime(2026, 11, 7);
+      final day = shiftDate(11, 7);
       final (s, e) = LifecycleLogic.slot(day, 600, 780);
-      expect(s, DateTime.utc(2026, 11, 7, 5));
-      expect(e, DateTime.utc(2026, 11, 7, 8));
+      expect(s, shiftPkt(11, 7, 10));
+      expect(e, shiftPkt(11, 7, 13));
       final (s2, e2) = LifecycleLogic.slot(day, 1320, 60);
       expect(e2.difference(s2), const Duration(hours: 3));
       final (_, e3) = LifecycleLogic.slot(day, 600, 780, extraDays: 1);
-      expect(e3, DateTime.utc(2026, 11, 8, 8));
+      expect(e3, shiftPkt(11, 8, 13));
     });
 
     test('slotLabel marks later end days', () {
@@ -95,7 +99,7 @@ void main() {
         isNot(contains('+')),
       );
       expect(
-        LifecycleLogic.slotLabel(nov5(22), DateTime.utc(2026, 11, 6, 2)),
+        LifecycleLogic.slotLabel(nov5(22), shiftPkt(11, 6, 2)),
         endsWith('(+1 day)'),
       );
     });

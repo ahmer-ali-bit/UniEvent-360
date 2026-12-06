@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:unievent_360/core/constants/enums.dart';
+import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/data/models/booking_models.dart';
 import 'package:unievent_360/data/services/qr_crypto_service.dart';
 import 'package:unievent_360/features/scanner/logic/scan_logic.dart';
@@ -198,11 +200,12 @@ void main() {
 
     test('grouped by PKT hour with friendly labels', () {
       final g = ScanLogic.groupByHour(all, now);
+      final older = DateUtilsX.toPkt(now).subtract(const Duration(days: 3));
       expect(g.map((x) => x.label), [
         'Today, 2 PM',
         'Today, 11 AM',
         'Yesterday, 1 PM',
-        'Nov 2, 1 PM',
+        '${DateFormat('MMM d').format(older)}, 1 PM',
       ]);
       expect(g.first.scans.map((s) => s.id), ['a', 'b']);
     });

@@ -7,6 +7,7 @@ import 'package:unievent_360/data/models/export_models.dart';
 import 'package:unievent_360/features/reports/logic/export_logic.dart';
 
 import '../helpers/export_fakes.dart';
+import '../helpers/test_clock.dart';
 import '../helpers/report_fakes.dart';
 import '../helpers/user_admin_fakes.dart';
 
@@ -39,7 +40,10 @@ void main() {
       db,
     ).fetch(exportQuery(ExportType.financial), onProgress: progress.add);
     expect({for (final b in d.bookings) b.id}, {'b1', 'b2', 'b3', 'b4', 'b7'});
-    expect([for (final s in d.daily) s.date]..sort(), ['20261018', '20261020']);
+    expect(
+      [for (final s in d.daily) s.date]..sort(),
+      [shiftDayKey(10, 18), shiftDayKey(10, 20)]..sort(),
+    );
     expect(d.inRange, isEmpty);
     expect(d.events.keys.toSet(), {'ai', 'art', 'sep'});
     expect(d.truncated, isEmpty);
@@ -159,7 +163,10 @@ void main() {
     final m = logs.docs.single.data();
     expect(m['targetType'], 'report');
     expect(m['targetId'], ExportType.events.slug);
-    expect(m['targetName'], '${q.type.label} · Oct 1 – Oct 25, 2026');
+    expect(
+      m['targetName'],
+      '${q.type.label} · ${ExportWindow(shiftPkt(10, 1), shiftPkt(10, 26)).label}',
+    );
     expect(m['newValue'], {
       'format': 'PDF + CSV',
       'rows': 14,

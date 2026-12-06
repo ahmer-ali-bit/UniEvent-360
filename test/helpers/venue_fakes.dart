@@ -3,6 +3,11 @@ import 'package:flutter_image_compress/flutter_image_compress.dart' show XFile;
 import 'package:unievent_360/core/constants/firestore_paths.dart';
 import 'package:unievent_360/data/models/venue_model.dart';
 import 'package:unievent_360/data/services/cloudinary_service.dart';
+import 'test_clock.dart';
+
+/// Whole-day shift that keeps the fixtures ahead of the real clock.
+final Duration venueShift = monthShift;
+
 
 /// Records uploads instead of calling Cloudinary.
 class FakeCloudinary extends CloudinaryService {
@@ -51,8 +56,8 @@ VenueModel testVenue(
   isActive: active,
   isUnderMaintenance: maintenance,
   createdBy: 'ad',
-  createdAt: DateTime.utc(2026, 9, 1),
-  updatedAt: DateTime.utc(2026, 9, 1),
+  createdAt: DateTime.utc(2026, 9, 1).add(venueShift),
+  updatedAt: DateTime.utc(2026, 9, 1).add(venueShift),
 );
 
 Future<void> seedVenues(FakeFirebaseFirestore db, List<VenueModel> venues) =>

@@ -128,7 +128,7 @@ void main() {
     for (final t in ExportType.values) {
       final doc = _build(_data(t));
       expect(doc.title, t.label);
-      expect(doc.range, 'Oct 1 – Oct 25, 2026');
+      expect(doc.range, octWindow.label);
       expect(doc.generatedBy, 'Super Ahmer');
       expect(doc.kpis, isNotEmpty, reason: t.name);
       for (final b in doc.blocks.whereType<DocTable>()) {

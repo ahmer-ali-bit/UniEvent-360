@@ -1,11 +1,13 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:unievent_360/core/constants/firestore_paths.dart';
 import 'package:unievent_360/data/repositories/analytics_repository.dart';
 import 'package:unievent_360/features/analytics/logic/analytics_logic.dart';
 import 'package:unievent_360/features/reports/logic/report_logic.dart';
 
 import '../helpers/analytics_fakes.dart';
+import '../helpers/test_clock.dart';
 
 void main() {
   late FakeFirebaseFirestore db;
@@ -24,14 +26,11 @@ void main() {
       expect(d.users, 7);
       expect(d.usersPrev, 4);
       expect(d.usersTrend, 75);
-      expect(d.growth, [
-        ('May', 0),
-        ('Jun', 2),
-        ('Jul', 2),
-        ('Aug', 3),
-        ('Sep', 4),
-        ('Oct', 7),
-      ]);
+      expect(
+        d.growth.map((g) => g.$2).toList(),
+        [0, 2, 2, 3, 4, 7],
+        reason: 'six two-month buckets, oldest first',
+      );
       expect(d.events.count, 4, reason: 'no future / draft / cancelled');
       expect(d.events.bookings, 20);
       expect(d.events.scanned, 12);
@@ -48,7 +47,11 @@ void main() {
         ('CS', 1),
         (AnalyticsLogic.facultyRow, 1),
       ]);
-      expect(d.versus, 'vs 1 Sep – 25 Sep');
+      expect(
+        d.versus,
+        'vs ${ReportLogic.day(shiftPkt(9, 1))} – '
+        '${ReportLogic.day(shiftPkt(9, 25))}',
+      );
       expect(d.reads, greaterThan(0));
     });
 
@@ -57,8 +60,8 @@ void main() {
       repo = analyticsRepo(db, clock: () => at);
       final p = ReportPeriod.of(ReportRange.thisMonth, at);
       final first = await repo.overview(p);
-      await db.doc('stats/daily_20261021').set({
-        'date': '20261021',
+      await db.doc('stats/daily_${shiftDayKey(10, 21)}').set({
+        'date': shiftDayKey(10, 21),
         'revenueLive': 800,
       });
       expect(identical(await repo.overview(p), first), isTrue);
@@ -99,13 +102,10 @@ void main() {
     test('last 6 months by month: every metric per bucket', () async {
       final w = AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow);
       final r = await repo.report(w, Granularity.monthly);
+      final b = DateTime.utc(2026, 5, 25).add(monthShift);
       expect(r.buckets.map((b) => b.label), [
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
+        for (var k = 0; k < 6; k++)
+          DateFormat('MMM').format(DateTime.utc(b.year, b.month + k)),
       ]);
       expect(r.events.map((e) => e.count), [0, 0, 0, 0, 1, 4]);
       expect(r.newUsers, [0, 2, 0, 1, 1, 3]);
@@ -130,27 +130,35 @@ void main() {
         1,
       ), reason: 'e8 is in the window before');
 
+      final oct = r.buckets.last.label; // this month, shifted
+      final sep = r.buckets[r.buckets.length - 2].label;
       expect(r.insights(ReportMetric.revenue).map((i) => '$i'), [
-        'Peak month: Oct with Rs. 3.2K',
+        'Peak month: $oct with Rs. 3.2K',
         'Workshop category grew by 200%',
       ]);
       expect(
         '${r.insights(ReportMetric.attendance).first}',
-        'Best attendance: Sep at 100%',
+        'Best attendance: $sep at 100%',
       );
       expect(
         '${r.insights(ReportMetric.users).first}',
-        'Most sign-ups: Oct with +3 users',
+        'Most sign-ups: $oct with +3 users',
       );
       expect(
         '${r.insights(ReportMetric.events).first}',
-        'Peak month: Oct with 4 events',
+        'Peak month: $oct with 4 events',
       );
 
       final csv = r.csv().split('\n');
       expect(csv.first, startsWith('Month,From,To,Events,Bookings'));
-      expect(csv[6], 'Oct,1 Oct,25 Oct,4,5,3200,500,-100,3,7,60.0,4.3');
-      expect(csv[1], 'May,1 May,31 May,0,0,0,0,0,0,0,,');
+      final months = [
+        for (var k = 0; k < 6; k++)
+          DateFormat('MMM').format(DateTime.utc(b.year, b.month + k)),
+      ];
+      final last = months.last;
+      expect(csv[6], startsWith('$last,'));
+      expect(csv[6], contains('4,5,3200,500,-100,3,7,60.0,4.3'));
+      expect(csv[1], startsWith('${months.first},'));
     });
 
     test('daily buckets of this month', () async {

@@ -13,6 +13,7 @@ import 'package:unievent_360/providers/reports_provider.dart';
 import '../helpers/inventory_fakes.dart';
 import '../helpers/notification_fakes.dart';
 import '../helpers/report_fakes.dart';
+import '../helpers/test_clock.dart';
 
 class _Pdf extends ReportPdfService {
   final List<String> shared = [];
@@ -70,10 +71,14 @@ void main() {
       expect(p.data!.totalRevenue, 4300);
       await p.setRange(
         ReportRange.custom,
-        from: DateTime(2026, 10, 18),
-        to: DateTime(2026, 10, 19),
+        from: shiftDate(10, 18),
+        to: shiftDate(10, 19),
       );
-      expect(p.period.label, '18 Oct – 19 Oct');
+      expect(
+        p.period.label,
+        '${ReportLogic.day(shiftDate(10, 18))} – '
+        '${ReportLogic.day(shiftDate(10, 19))}',
+      );
       expect(p.data!.totalRevenue, 2900);
     });
 

@@ -4,6 +4,7 @@ import 'package:unievent_360/data/models/event_model.dart';
 import 'package:unievent_360/features/reports/logic/report_logic.dart';
 
 import '../../helpers/report_fakes.dart';
+import '../../helpers/test_clock.dart';
 
 /// M24 — periods, buckets and report maths.
 void main() {
@@ -42,19 +43,22 @@ void main() {
       final p = ReportPeriod.of(
         ReportRange.custom,
         reportNow,
-        from: DateTime(2026, 1, 1),
-        to: DateTime(2026, 11, 20),
+        from: shiftDate(1, 1),
+        to: shiftDate(11, 20),
       );
       expect(p.end, pkt(10, 26, 0));
       expect(p.days, ReportLogic.maxDays);
       final q = ReportPeriod.of(
         ReportRange.custom,
         reportNow,
-        from: DateTime(2026, 10, 3),
-        to: DateTime(2026, 10, 9),
+        from: shiftDate(10, 3),
+        to: shiftDate(10, 9),
       );
       expect(q.days, 7);
-      expect(q.label, '3 Oct – 9 Oct');
+      expect(
+        q.label,
+        '${ReportLogic.day(pkt(10, 3))} – ${ReportLogic.day(pkt(10, 9))}',
+      );
       expect(q.compareLabel, 'vs previous period');
     });
 
@@ -62,13 +66,13 @@ void main() {
       final month = ReportPeriod.of(ReportRange.thisMonth, reportNow);
       final b = month.buckets();
       expect(b, hasLength(25));
-      expect(b.first.label, '1 Oct');
+      expect(b.first.label, ReportLogic.day(pkt(10, 1)));
       expect(b.last.end, month.end);
       final long = ReportPeriod.of(
         ReportRange.custom,
         reportNow,
-        from: DateTime(2026, 1, 1),
-        to: DateTime(2026, 10, 25),
+        from: shiftDate(1, 1),
+        to: shiftDate(10, 25),
       ).buckets();
       expect(long.length, lessThanOrEqualTo(ReportLogic.maxBuckets));
       expect(long.first.end.difference(long.first.start).inDays, 3);

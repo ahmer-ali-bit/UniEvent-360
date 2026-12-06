@@ -6,6 +6,11 @@ import 'package:unievent_360/data/models/user_model.dart';
 import 'event_fakes.dart';
 import 'user_admin_fakes.dart';
 import 'venue_fakes.dart';
+import 'test_clock.dart';
+
+/// Whole-day shift that keeps the fixtures ahead of the real clock.
+final Duration approvalShift = monthShift;
+
 
 /// [u] with approval-scope fields (UserModel.copyWith has none).
 UserModel withScope(
@@ -50,7 +55,7 @@ EventModel pendingEvent(
   int capacity = 200,
   DateTime? submitted,
 }) {
-  final at = submitted ?? DateTime.utc(2026, 10, 20);
+  final at = submitted ?? DateTime.utc(2026, 10, 20).add(approvalShift);
   return testEvent(
     id,
     title: title,
@@ -86,7 +91,7 @@ EventModel changeEvent(
   pendingChange: PendingChange(
     type: type,
     reason: 'Heavy rain is expected that day',
-    requestedAt: DateTime.utc(2026, 10, 30),
+    requestedAt: DateTime.utc(2026, 10, 30).add(approvalShift),
     requestedBy: 'org',
     newStartAt: newStart,
     newEndAt: newEnd,

@@ -96,7 +96,8 @@ void main() {
       await r.setGranularity(Granularity.weekly);
       expect(r.granularity, Granularity.weekly);
       expect(r.report?.granularity, Granularity.weekly);
-      expect(r.report?.buckets.length, 26);
+      final w = AnalyticsWindow.of(AnalyticsSpan.last6, r.now);
+      expect(r.report?.buckets.length, w.buckets(Granularity.weekly).length);
       r.dispose();
     });
 

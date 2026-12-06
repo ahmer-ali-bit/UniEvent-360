@@ -9,6 +9,7 @@ import 'package:unievent_360/features/analytics/logic/system_analytics_logic.dar
 import 'package:unievent_360/features/reports/logic/report_logic.dart';
 
 import '../helpers/system_analytics_fakes.dart';
+import '../helpers/test_clock.dart';
 
 /// M31 — System Analytics repository (counts, rollups, leaders, quota).
 void main() {
@@ -26,9 +27,9 @@ void main() {
     test('12 months: rollups, summed months and the running month', () async {
       final m = await repo.months();
       expect(m, hasLength(12));
-      expect(m.first.key, '202511');
+      expect(m.first.key, shiftedMonthAgo(11));
       final oct = m.last;
-      expect(oct.key, '202610');
+      expect(oct.key, shiftedMonthAgo(0));
       expect(oct.total, 3200);
       expect(oct.sandbox, 500);
       expect(oct.refunds, 100);
@@ -41,16 +42,16 @@ void main() {
 
     test('finished months are saved once, the running month never', () async {
       await repo.months();
-      final sep = await db.doc('stats/monthly_202609').get();
+      final sep = await db.doc('stats/monthly_${shiftMonthKey(9, 15)}').get();
       expect(sep.data()!['revenueLive'], 600);
-      expect(sep.data()!['month'], '202609');
-      expect((await db.doc('stats/monthly_202610').get()).exists, isFalse);
-      final aug = await db.doc('stats/monthly_202608').get();
+      expect(sep.data()!['month'], shiftMonthKey(9, 15));
+      expect((await db.doc('stats/monthly_${shiftMonthKey(10, 25)}').get()).exists, isFalse);
+      final aug = await db.doc('stats/monthly_${shiftMonthKey(8, 15)}').get();
       expect(aug.data()!.containsKey('updatedAt'), isFalse, reason: 'kept');
 
       // A late daily write to a rolled-up month is not re-summed.
-      await db.doc('stats/daily_20260911').set({
-        'date': '20260911',
+      await db.doc('stats/daily_${shiftDayKey(9, 11)}').set({
+        'date': shiftDayKey(9, 11),
         'revenueLive': 50,
       });
       final again = await repo.months(force: true);
@@ -126,10 +127,10 @@ void main() {
       expect(q.counts[TrackedCollection.auditLogs], 1);
       expect(q.counts[TrackedCollection.venues], 0);
       expect(q.days, hasLength(14));
-      expect(q.today.date, '20261025');
+      expect(q.today.date, shiftDayKey(10, 25));
       expect(q.writesToday, 4 + 16 + 15);
       expect(
-        q.writesTrend[q.days.indexWhere((d) => d.date == '20261020')],
+        q.writesTrend[q.days.indexWhere((d) => d.date == shiftDayKey(10, 20))],
         4 + 16,
       );
       expect(q.level, QuotaLevel.ok);

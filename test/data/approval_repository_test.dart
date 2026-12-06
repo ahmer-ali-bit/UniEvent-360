@@ -9,6 +9,7 @@ import 'package:unievent_360/data/repositories/approval_repository.dart';
 import 'package:unievent_360/data/repositories/stats_repository.dart';
 
 import '../helpers/approval_fakes.dart';
+import '../helpers/test_clock.dart';
 import '../helpers/event_fakes.dart';
 
 void main() {
@@ -49,8 +50,8 @@ void main() {
   group('lists', () {
     test('queue is oldest first, counts match', () async {
       await seedEvents(db, [
-        pendingEvent('new', submitted: DateTime.utc(2026, 10, 22)),
-        pendingEvent('old', submitted: DateTime.utc(2026, 10, 18)),
+        pendingEvent('new', submitted: shiftPkt(10, 22)),
+        pendingEvent('old', submitted: shiftPkt(10, 18)),
         testEvent('d1'),
         changeEvent('c1', PendingChangeType.cancel),
       ]);
@@ -103,7 +104,7 @@ void main() {
       expect(stored.status, EventStatus.approved);
       expect(stored.publishedAt, isNotNull);
       expect(stored.statusHistory.last.byUid, 'ad');
-      expect((await slots('v1', '20261105')).single.eventId, 'e1');
+      expect((await slots('v1', shiftDayKey(11, 5))).single.eventId, 'e1');
       expect((await doc(FirestorePaths.user('org')))!['eventsOrganized'], 1);
       expect((await doc(FirestorePaths.statsGlobal))!['totalEvents'], 1);
 
@@ -174,7 +175,7 @@ void main() {
       );
       expect(saved.status, EventStatus.rejected);
       expect(saved.adminFeedback, 'Try the Sports Complex');
-      expect(await slots('v1', '20261105'), isEmpty);
+      expect(await slots('v1', shiftDayKey(11, 5)), isEmpty);
       final stored = (await doc(FirestorePaths.event('e1')))!;
       expect(stored['rejectionReason'], 'Venue conflict with exams');
       final n = (await all(FirestorePaths.notifications)).single;
@@ -204,8 +205,8 @@ void main() {
       final e = changeEvent(
         'c1',
         PendingChangeType.postpone,
-        newStart: DateTime.utc(2026, 11, 7, 5),
-        newEnd: DateTime.utc(2026, 11, 7, 8),
+        newStart: shiftPkt(11, 7, 5),
+        newEnd: shiftPkt(11, 7, 8),
       );
       await seedEvents(db, [e]);
       await seedSlot(db, slotOf(e));
@@ -217,11 +218,11 @@ void main() {
       expect(saved.status, EventStatus.postponed);
       expect(saved.pendingChange, isNull);
       expect(
-        saved.startAt.isAtSameMomentAs(DateTime.utc(2026, 11, 7, 5)),
+        saved.startAt.isAtSameMomentAs(shiftPkt(11, 7, 5)),
         isTrue,
       );
-      expect(await slots('v1', '20261105'), isEmpty);
-      expect((await slots('v1', '20261107')).single.eventId, 'c1');
+      expect(await slots('v1', shiftDayKey(11, 5)), isEmpty);
+      expect((await slots('v1', shiftDayKey(11, 7))).single.eventId, 'c1');
       expect(
         (await all(FirestorePaths.auditLogs)).single['action'],
         'postponeApproved',
@@ -232,7 +233,7 @@ void main() {
       final e = changeEvent(
         'c1',
         PendingChangeType.postpone,
-        newStart: DateTime.utc(2026, 11, 7, 5),
+        newStart: shiftPkt(11, 7, 5),
         newVenueId: 'v2',
       );
       await seedEvents(db, [e]);
@@ -258,7 +259,7 @@ void main() {
         now: eventNow,
       );
       expect(saved.status, EventStatus.cancelled);
-      expect(await slots('v1', '20261105'), isEmpty);
+      expect(await slots('v1', shiftDayKey(11, 5)), isEmpty);
     });
 
     test('decline keeps the event, clears the request', () async {
@@ -313,14 +314,14 @@ void main() {
 
   test('month revenue sums live + cash of this month only', () async {
     final stats = StatsRepository(firestore: db);
-    await db.doc('stats/daily_20261103').set({
-      'date': '20261103',
+    await db.doc('stats/daily_${shiftDayKey(11, 3)}').set({
+      'date': shiftDayKey(11, 3),
       'revenueLive': 1000,
       'revenueCash': 500,
       'revenueSandbox': 9999,
     });
-    await db.doc('stats/daily_20261020').set({
-      'date': '20261020',
+    await db.doc('stats/daily_${shiftDayKey(10, 20)}').set({
+      'date': shiftDayKey(10, 20),
       'revenueLive': 700,
     });
     expect(await stats.monthRevenue(eventNow), 1500);
