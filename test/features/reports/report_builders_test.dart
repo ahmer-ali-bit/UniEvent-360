@@ -8,7 +8,6 @@ import 'package:unievent_360/features/reports/logic/export_logic.dart';
 import 'package:unievent_360/features/reports/logic/report_builders.dart';
 
 import '../../helpers/export_fakes.dart';
-import '../../helpers/test_clock.dart';
 import '../../helpers/report_fakes.dart';
 import '../../helpers/user_admin_fakes.dart';
 
