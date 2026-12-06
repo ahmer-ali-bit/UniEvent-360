@@ -14,10 +14,13 @@
 
 1. Read this file completely. Then skim `README.md`, `pubspec.yaml`, `lib/main.dart`, `lib/app.dart`,
    `lib/core/router/app_router.dart`, `lib/core/router/role_tabs.dart`, `firestore.rules`.
-2. Set up your sandbox (Section 9): clone, Flutter **3.44.0**, the swap file, `flutter pub get`, and the
-   **placeholder `lib/firebase_options.dart`** (it is git-ignored, so the clone does not have it).
-3. Run `flutter analyze` (expect `No issues found!`). The full test suite (+1654) takes about 10 min, so run it in the background.
-4. Check the GitHub connector (`list_connector_tools` → `github`) so you know how you will push (Section 10).
+2. **Sandbox reality check (Section 9b first!):** the Arena sandbox can NOT install Flutter (blocked
+   hosts). Do not retry. Push with `git`/`gh` (Section 10) and let **GitHub Actions** run
+   `flutter analyze` + the full test suite on every push; read results from check-run annotations.
+3. If the sandbox *does* have the full network, set up per Section 9 (clone, Flutter **3.44.0**, swap,
+   `flutter pub get`, placeholder `lib/firebase_options.dart`) and run `flutter analyze`
+   (expect `No issues found!`). The full suite (+1650 tests) takes ~10 min, run it in the background.
+4. Confirm `git push` + `gh` work (Section 10) so you know how you will push.
 5. Reply to the user in **Roman Urdu**, short and to the point, and continue from **Section 12 (where we left off)**.
 
 ---
@@ -523,14 +526,15 @@ As of 6 Dec 2026 (this chat):
 - ✅ Time-dependent test suite fixed for good: `test/helpers/test_clock.dart` shifts every dated
   fixture forward (whole months AND whole weeks), so day-of-month, month distance and weekdays all
   stay as written. 23 date failures → 0, no app code changed.
+- ✅ PR #3 **merged into `main`** (2026-12-06 13:37 UTC, merge commit `91cbf8b`). The session branch is
+  identical to `main` from here on.
 - ⏳ Waiting on the user: (a) results of the 4 restore steps (Section 11), (b) the Chrome DevTools
   console error for **QA-B1**.
 
 **Next steps, in order**
-1. Merge PR #3 into `main` (identical work; if it conflicts because of this file, it is only docs).
-2. Ask for the results of the 4 restore steps (Section 11) and fix whatever fails.
-3. Continue the QA walkthrough (Section 13); fix **QA-B1** once the console error is known.
-4. Then the remaining QA flows (student, volunteer, organizers, admins, web layouts).
+1. Ask for the results of the 4 restore steps (Section 11) and fix whatever fails.
+2. Continue the QA walkthrough (Section 13); fix **QA-B1** once the console error is known.
+3. Then the remaining QA flows (student, volunteer, organizers, admins, web layouts).
 
 ### Sandbox facts worth remembering
 - Swap file: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
