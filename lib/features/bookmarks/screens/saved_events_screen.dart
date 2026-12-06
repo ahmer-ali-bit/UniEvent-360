@@ -80,16 +80,23 @@ class _SavedViewState extends State<_SavedView> {
     }
   }
 
+  /// Ids already being removed — a fast double swipe must not send two
+  /// deletes (the second would fail and show a scary error toast).
+  final Set<String> _removing = {};
+
   Future<void> _remove(SavedItem i) async {
     final e = i.event;
     if (e != null && !SavedLogic.isPast(i, DateTime.now())) {
       return toggleSaved(context, e);
     }
+    if (!_removing.add(i.id)) return;
     try {
       await context.read<BookmarkProvider>().remove(i.id);
       if (mounted) context.showToast('Removed', type: ToastType.success);
     } on AppException catch (e) {
       if (mounted) context.showToast(e.message, type: ToastType.error);
+    } finally {
+      _removing.remove(i.id);
     }
   }
 
