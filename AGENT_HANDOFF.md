@@ -1,0 +1,567 @@
+# UniEvent 360 — Agent Handoff (read this fully before doing anything)
+
+> This file is the complete memory of a long previous Arena Agent-Mode chat in which the
+> **whole app was built**. You are continuing that same chat. Act as if you were there.
+> The repo you are reading IS the project:
+> `https://github.com/ahmer-ali-bit/UniEvent-360` (branch `main`, project root = repo root).
+>
+> **No passwords or secret keys are written in this file** (the repo is public).
+> The user keeps them on his Mac and in his Google Drive.
+
+---
+
+## 0. First things to do in the new chat
+
+1. Read this file completely. Then skim `README.md`, `pubspec.yaml`, `lib/main.dart`, `lib/app.dart`,
+   `lib/core/router/app_router.dart`, `lib/core/router/role_tabs.dart`, `firestore.rules`.
+2. Set up your sandbox (Section 9): clone, Flutter **3.44.0**, the swap file, `flutter pub get`, and the
+   **placeholder `lib/firebase_options.dart`** (it is git-ignored, so the clone does not have it).
+3. Run `flutter analyze` (expect `No issues found!`). The full test suite (+1654) takes about 10 min, so run it in the background.
+4. Check the GitHub connector (`list_connector_tools` → `github`) so you know how you will push (Section 10).
+5. Reply to the user in **Roman Urdu**, short and to the point, and continue from **Section 12 (where we left off)**.
+
+---
+
+## 1. Project identity
+
+| Item | Value |
+|---|---|
+| App | **UniEvent 360**: university event management + QR ticketing (multi-role) |
+| Student / developer | **Ahmer Ali** (roll **S23BINFT1M01017**), BS IT, Dept of IT, **The Islamia University of Bahawalpur (IUB)** |
+| Supervisor | **Sir Wahaj Ali** |
+| Type | Final Year Project (FYP); a viva is coming later |
+| Stack | Flutter (Android + iOS + Web), Provider, go_router, Firebase **Spark (FREE)** |
+| Firebase project | `unievent360-ahmer` (Spark plan, Firestore region **asia-south1**) |
+| Auth | Email/Password **only** |
+| Super Admin | `ahmerabid776@gmail.com` (Ahmer Ali). The user's GitHub is `ahmer-ali-bit` |
+| Images | Cloudinary, free unsigned upload preset (values live in `env.json`) |
+| Maps | flutter_map + OSM / Esri / Carto tiles, Photon search, FOSSGIS routing (all free, no key) |
+| Bundle IDs | iOS `com.example.unievent360`, Android `com.example.unievent_360` (**do NOT change**) |
+| Maps userAgent package | `pk.edu.iub.unievent360` |
+| Source docs in repo | `UniEvent_360_SRS_v2_Updated.md/.docx` (SRS FR001–FR018), `UniEvent 360.docx`, `UniEvenrt 360_SDD.docx` |
+
+Modules **M01–M33 are all complete, except M13**, which was dropped (no referral/points system).
+68 screens. Phone and web layouts are done for every module. 18 "change requests", 4 QA fixes and the
+email-link fix are also implemented.
+
+---
+
+## 2. How to work with this user (VERY IMPORTANT)
+
+### Communication
+- Reply in **Roman Urdu**, simple language, **to the point**. No long extra descriptions
+  ("ye extra description na do sath… to the point").
+- Go **step by step**. Give one step (or a small group of commands), then **wait for his report**.
+- Terminal commands go in separate code blocks so he can copy them easily. iPhone and Chrome run commands are given **separately**.
+- Use `ask_user` only for real ambiguities. Otherwise decide yourself, like a senior developer.
+- He often sends screenshots. Read them carefully.
+
+### NEW workflow (from now on): YOU push to GitHub
+- The user finds copy-pasting code hard. **Do not paste code files in chat any more.**
+- You edit the code in your sandbox clone, verify it (analyze + tests + rules tests where relevant),
+  then **push to GitHub yourself** (Section 10). In chat, write only:
+  1. a 2–5 line summary of what changed (Roman Urdu), and
+  2. the exact commands he must run on the Mac (`git pull`, plus `flutter pub get` / deploy / run as needed).
+- Small changes still need full verification. Never push code that does not pass `flutter analyze`.
+
+### Standing rules from the user (still active)
+- **Firebase FREE Spark plan ONLY.** No Blaze, no Cloud Functions, no Firebase Storage (Blaze-only since Feb 2026),
+  no paid APIs (Google Maps was rejected because it needs billing). All logic must work on the client + security rules.
+  Payments must be free, safe and secure.
+- **Never ask him to run `flutter upgrade`.** The project targets **Flutter 3.44.0 / Dart 3.12.0**.
+  (On Dec 6 his Mac had 3.50.1; it was downgraded back to 3.44.0 with `git checkout 3.44.0` in the Flutter SDK.)
+- Continue in the EXISTING project. Only small platform-file additions are allowed.
+- Firebase setup is done via the CLI, not the console, when possible.
+- **Provider** state management. Theme **Indigo** primary + white (accent orange).
+- **Android + iOS + Web.** Every feature needs both a phone layout AND a proper wide/web layout.
+  Web layouts can use grids/tables, master-detail, 2-column forms, dialogs/side panels, KPI cards + charts,
+  hover states, tooltips and shortcuts.
+- **Web layout style:**
+  - Students/volunteers get a *website* look: dark-indigo top navbar, white content, footer.
+  - Organizer/admin/superAdmin get a *SaaS dashboard* look: dark-indigo collapsible sidebar, white top bar, light grey content area.
+- **Beautiful, polished, "Figma-like", SIMPLE + UNIQUE** layout with **rich smooth animations** everywhere
+  (use your own initiative). Match the design images; improve only when clearly better.
+- **Fully responsive, ZERO overflow** (also with the keyboard open) on small and large phones and tablets.
+- Every feature must be **fully working and professional, like real apps**. **No extra/unused code.** Add or
+  update **tests** with every change.
+- **Admin powers:** Admin has all powers, refined by scope (Section 5). **Super Admin can create Super Admins**;
+  nobody can deactivate or demote a Super Admin.
+- **Register:** no IUB toggle and no roll field. The roll = the local part of the `@iub.edu.pk` email; the department is derived from it.
+  **No Google sign-in, no guest/non-IUB sign-up.**
+- **Outsiders:** department-level events are open to other departments; faculty-level events to other faculties; nobody outside the university.
+- **Event location:** a manual venue name AND a map search pick are both allowed. Seats are typed manually, never auto-filled.
+- **Booking/payment fully secure:** Sandbox + Manual Verify. The client can never self-confirm a paid booking.
+- flutter_tts Swift Package Manager warning on iOS: **ignore it**.
+- iOS build problems are fixed **in code** (e.g. `device_info_plus` was removed), never by asking him to update Xcode.
+- **"Change-noting mode":** when he sends a list of change requests and says to note them, reply only
+  "Noted ✅" and add them to a pending list. Implement them only when he asks.
+- When he asks **"kya baaki hai"** (what is left), remind him of the FULL pending list (Section 14).
+- "FINAL Reply 3/3" (release steps) is **postponed until he asks** (Section 14).
+
+---
+
+## 3. Versions and environment
+
+- **Flutter 3.44.0 (stable), Dart 3.12.0.** `pubspec.yaml` has `sdk: ^3.12.0`.
+- Flutter 3.47+ deprecates `package:flutter/material.dart` → `material_ui`, which gives 284 analyzer infos. That is why
+  we stay on 3.44.0. Do NOT migrate imports.
+- Main packages: provider, go_router 18, firebase_core 4 / firebase_auth 6 / cloud_firestore 6,
+  cached_network_image, shimmer, image_picker, flutter_image_compress, http, uuid, crypto, encrypt,
+  qr_flutter, mobile_scanner 7, flutter_local_notifications 22, timezone, flutter_timezone (unused, to be removed),
+  geolocator, permission_handler, flutter_map 8, url_launcher, share_plus, pdf, printing, path_provider, intl,
+  connectivity_plus 7.0.0 (pinned), internet_connection_checker_plus, fl_chart, shared_preferences,
+  smooth_page_indicator, equatable, flutter_animate, animations, confetti, package_info_plus, flutter_tts,
+  wakelock_plus, web, crop_your_image.
+- Dev packages: flutter_lints, mocktail, fake_cloud_firestore, fake_async, flutter_launcher_icons, flutter_native_splash.
+- iOS deployment target 15.0. No DEVELOPMENT_TEAM is committed (he selects the Team in Xcode himself).
+
+### Compile-time config (`env.json`, git-ignored)
+`lib/core/config/app_config.dart` reads (via `--dart-define-from-file=env.json`):
+`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_UPLOAD_PRESET`, `QR_AES_KEY` (exactly 32 chars), `QR_HMAC_KEY`,
+`SUPPORT_EMAIL`, `SUPPORT_PHONE`. The template is `env.example.json`. The user has a real `env.json` on his Mac (new QR keys
+made on Dec 6, so old tickets are invalid, which is fine). **Never commit env.json.**
+
+### Run commands (Mac)
+```bash
+flutter run -d "iPhone 16 Pro" --dart-define-from-file=env.json                                # iOS simulator
+flutter run -d chrome --web-port 5050 --dart-define-from-file=env.json                         # Chrome
+flutter run --release -d 00008020-001024D03E23002E --dart-define-from-file=env.json            # his real iPhone (wireless)
+flutter analyze && flutter test --concurrency=1                                                # expect +1654
+```
+`.vscode/launch.json` has Debug + Release configs with env.json.
+
+---
+
+## 4. Repo layout and architecture
+
+```
+lib/
+  main.dart            Firebase init (try/catch → firebaseReady), notifications, DeviceMeta, prefs, MultiProvider
+  app.dart             UniEventApp: providers + MaterialApp.router
+  firebase_options.dart  (git-ignored; generated by `flutterfire configure`)
+  core/
+    config/            app_config.dart (env)
+    constants/         enums, departments (IUB faculties/departments + roll program codes), firestore_paths,
+                       permissions, pref_keys, event_categories, interest_tags, app_constants
+    errors/            app_exception, error_guard, error_mapper
+    router/            app_router.dart (~1156 lines), route_names, route_guard, role_tabs (~306), route_open, transitions
+    theme/             app_colors, app_spacing, app_radius, app_text_styles, app_shadows, app_motion, app_theme, theme_provider
+    utils/             validators, formatters, date_utils, responsive (screenWidth), extensions (palette), roll_number_parser, ...
+    widgets/           AppButton, AppTextField, AppDropdown, AppAppBar, CleanHeader, cards, charts, skeleton, toast,
+                       animations/ (staggered_item, gooey_loader, morph_switcher, ...), web_frame_scope, widgets.dart (barrel)
+  data/
+    models/            user_model, event_model, booking_models, payment_models, venue_model, stats_models, ...
+    repositories/      one per domain (auth, event, approval, booking, ticket, scan, admin_user, organizer_scope, ...)
+    services/          cloudinary, qr_crypto, payment_gateway, *_pdf_service, geocoding (Photon), route_service, staff_account_service, ...
+  features/<feature>/{logic,screens,widgets}
+      analytics approvals attendance audit auth booking bookmarks certificates dev discovery duty event_details
+      events feedback inventory lifecycle maps notifications profile qa reports scanner settings shell support
+      tickets users venues volunteers waitlist
+  providers/           ~60 ChangeNotifier providers
+test/                  core/ data/ features/ providers/ router/ widgets/ helpers/ (fakes) — 203 dart files, 1654 tests
+tool/
+  rules_test/          rules.test.mjs (81 tests, Firestore emulator), package.json, firebase.json
+  setup_action_page.py puts the web apiKey into hosting/auth/action.html (+ tries to set the auth action URL)
+  make_super_admin.py  one-time Super Admin bootstrap via REST (system/bootstrap lock doc)
+  brand/brand_assets_test.dart, m07_rules.txt (reference)
+hosting/auth/action.html   our own email-action page (verify / reset), served by Firebase Hosting
+firestore.rules (~2260 lines)   firestore.indexes.json (~73 composite indexes)   firebase.json   .firebaserc
+flutter_launcher_icons.yaml, flutter_native_splash.yaml, assets/branding/{app_icon,app_logo}.png, assets/fonts (Inter, Cinzel, ...)
+```
+
+### Role tabs (bottom nav on phone / sidebar or navbar on web)
+- Student: Home, Explore, Tickets, Saved, Profile
+- Volunteer: Scanner, Attendance, Duty, Profile
+- Organizer: Dashboard, Create, Bookings, Reports, Profile
+- Admin: Dashboard, Approvals, Venues, Users, Profile
+- Super Admin: Overview, Approvals, Users, Audit, Settings
+
+### Firestore collections (see `lib/core/constants/firestore_paths.dart`)
+`users/{uid}` (+ `bookmarks`), `rollNumbers/{ROLL}`, `settings/app`, `settings/public`, `venues`, `venueSchedules`,
+`events/{id}` (+ `inventory`, `stats/live`, `holds/{uid}`, `waitlist`, `feedback`, `questions/.../replies`, `qaMeta`),
+`bookings/{eventId}_{uid}`, `tickets/{orderId}_{seat}`, `scans`, `paymentRefs/{method}_{TID}`, `payoutAccounts`,
+`notifications`, `supportChats/{uid}/messages`, `volunteerAssignments/{eventId}_{uid}`, `dutyLogs`, `auditLogs`,
+`stats/global`, `stats/daily_{day}`, `stats/monthly_{month}`, `system/bootstrap`.
+
+---
+
+## 5. Domain model: roles, scope, approval, privacy
+
+- `UserRole`: student(0) < volunteer(1) < organizer(2) < admin(3) < superAdmin(4).
+- User fields include: rollNumber, departmentCode/Name, facultyCode/Name, role, isActive, createdBy,
+  mustChangePassword, statusReason, **scopeLevel** (university/faculty/department), **scopeCode**, **managerId/managerName**.
+- **Scoped admins:** Department admins (e.g. IT, CS) and faculty admins create their OWN organizers (`managerId` = that admin).
+- **#13 (decided):** the organizer picks the event **level only for the audience** (department / faculty / university).
+  The **approver is ALWAYS the organizer's own admin** (`event.approverId` = `users.managerId`). Organizers made by the Super Admin
+  are approved by the Super Admin.
+- The Super Admin sees ALL events (approvals list), but:
+- **#11 (decided):** revenue, bookings and private data are visible only to the organizer + that organizer's own admin.
+  **The Super Admin also sees these only for his own organizers.**
+  - Side effect: whole-collection queries/counts on `bookings`/`scans` by the SA or admins are **denied** by the rules → use
+    the stats counters or per-event sums instead.
+- Users and Venues management is global (changed Oct 27).
+- **Role ownership (#10):** only the creator can change or remove a role they gave (organizer by its admin, volunteer by its organizer).
+- **Who can create whom:**
+  - The SA can create superAdmin / admin / organizer / volunteer. A super admin's volunteer can use any Gmail.
+  - Admins can create organizer / volunteer, and these MUST use an **in-scope IUB roll-number email** (e.g. `s23binft1m01019@iub.edu.pk`).
+  - Error texts: 'Student emails can only be organizers or volunteers',
+    'Use their IUB roll-number email (e.g. s23binft1m01017@iub.edu.pk)', 'This student is not in {scope}',
+    'This student already has an account — find them in Users and change their role'.
+  - The Department field in the create form is free-typeable.
+- **Staff first login:** Verify email FIRST (with resend), then the Set Password screen
+  (Temporary, New, Confirm, 'Save & Continue'). Accounts are created client-side (no Admin SDK on Spark), see `staff_account_service.dart`.
+- **Roll number parsing:** e.g. `S23BINFT1M01017` → batch 2023, program BINFT → IT dept.
+  Program codes: BINFT→IT, BCSF→CS, BSWE→SE, BARIN→AI, BDSC→CS.
+
+---
+
+## 6. Key flows (what exists)
+
+### Auth
+- Register only with `@iub.edu.pk`. The roll and department are derived. Email verification is required. Login has a rate limiter.
+- **Email link problem (important, unresolved on Google's side):** Firebase sends verify/reset links through
+  `/__/auth/links` with an **empty `apiKey=`** (a backend bug on new projects), so the default page shows "page mode is invalid".
+  - Changing the Auth action URL/template is **locked** (`EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`, a Google "business decision"; console AND API). **Do not retry.**
+  - Our fix:
+    1. Our own page `hosting/auth/action.html` (it gets the web apiKey from `tool/setup_action_page.py`), deployed on Firebase Hosting.
+    2. `ActionCodeSettings(url, handleCodeInApp: true)`.
+    3. In-app **"Paste it here"** sheet (`email_link_sheet.dart` + `email_action_link.dart` parser, which handles `/__/auth/links` too).
+  - A Firebase Support ticket (asking them to fix the backend apiKey mapping) is still pending on the user's side.
+  - Error texts: 'This link is invalid or was already used.', 'This link has expired. Please request a new one.',
+    'Incorrect email or password.'
+
+### Events (organizer)
+- Multi-step form (`event_form_screen.dart` + `event_form_steps.dart`), preview, drafts.
+- Strings: 'Save Draft', 'Draft saved', 'Preview', 'Submit for Approval', 'Submitted for approval!',
+  'Rejected by admin', 'Resubmit for Approval', 'Resubmitted!', 'Free event', 'Type a venue', 'Total seats'.
+- The venue is typed (free text) and/or picked on a map (Photon search with a bbox around Bahawalpur). Seats are typed manually.
+- The level (department/faculty/university) controls the audience. A refund policy note is shown to students when refunds are on.
+- Lifecycle: postpone / cancel (with refunds), completed, certificates.
+
+### Approvals (admin / SA)
+- `approvals_screen.dart`, `event_review_screen.dart`, `admin_dashboard_screen.dart`.
+- Strings: 'Approve & Publish', 'Event approved and published', 'Reject', 'Event rejected. Organizer notified.',
+  'All caught up!', 'Your admin scope is not set'.
+
+### Booking and payment (M07; no server, all in rules)
+- Modes: **sandbox / live / offline**.
+  - Sandbox TID format `TXN_[0-9]{6}_[A-Z2-9]{5}`.
+  - Live → status `pending` with a **compulsory receipt screenshot**; the organizer verifies it manually.
+  - #6 (decided): the sandbox stays unchanged (no screenshot).
+- Booking ID `{eventId}_{uid}` (**1 ticket per student per event**). Ticket ID `{orderId}_{seat}`. Seat hold lasts 10 min.
+  TID lock doc `paymentRefs/{method}_{TID}` (no reuse). Refund cutoff is 24 h (or the organizer's note).
+- Bookings, holds, inventory and stats change in ONE transaction, and the rules cross-check them. The client can never confirm a paid booking itself.
+- Walk-in tickets: "Pay via Cash" / "Pay via Account", with a history of issued tickets.
+
+### Tickets / QR / scanner
+- The QR payload is AES-256 encrypted + HMAC signed (keys from env). The ticket shows the student's full data (name, roll, department, batch, email).
+- Ticket PDF available.
+- Volunteers scan via `mobile_scanner`. A scan needs the assignment doc `volunteerAssignments/{eventId}_{uid}`. Live attendance, duty, gates (add + delete).
+
+### Other features
+Discovery/search/map view, event details (gallery, speakers, Q&A, reviews), saved events, waitlist,
+notifications (local + in-app), support chat/inbox, reports + exports (PDF/CSV), admin analytics,
+**System Analytics** (SA; tabs Overview, Users, Events, Revenue, Firebase), audit logs (+ PDF), system settings,
+maintenance mode, profile (avatar crop, interests, change password, delete account), certificates.
+
+---
+
+## 7. Firebase
+
+- **Spark plan only.** Used: Auth (Email/Password), Firestore, Hosting.
+  - Spark quotas: 1 GiB storage, 50K reads / 20K writes / 20K deletes per day. Exceeding a quota stops that product for the month.
+  - Images go to **Cloudinary** (not Firebase Storage).
+- `firebase.json`: firestore rules/indexes + hosting (site `unievent360-ahmer`, public dir `hosting`, cleanUrls,
+  `/auth/**` no-store headers). `.firebaserc` default project = `unievent360-ahmer`.
+- Hosting URL: `https://unievent360-ahmer.web.app/auth/action`.
+- Deploy (from the Mac, after `firebase login`). Deploy rules and indexes **separately** (more reliable):
+  ```bash
+  firebase deploy --only firestore:rules
+  firebase deploy --only firestore:indexes
+  firebase deploy --only hosting
+  ```
+  If auth fails: `firebase login --reauth`.
+- The last known deployed rules = the QA-fix version (~2260 lines). Indexes deployed (73). Hosting deployed with the key.
+  After the Mac reset, **redeploy rules + indexes from the repo to be sure** once the Firebase CLI works.
+- **Firestore rules pitfalls:** pass helper arguments individually; there is a shared `get()` budget per request; `let` is only allowed inside functions;
+  scans need the assignment doc.
+- **Aggregations on real Firestore:** sum ONE field per aggregate query (multiple fields need a composite index, and
+  docs missing any field are skipped). An empty set returns 0. `cloud_firestore` must be imported with `hide count`, and aggregates
+  with `as fs show count, sum`.
+- Super Admin bootstrap: `tool/make_super_admin.py` (already done for ahmerabid776@gmail.com).
+
+---
+
+## 8. Design system
+
+- Colors: primary **#4F46E5** (indigo), accent **#F97316**, success #16A34A, warning #F59E0B, error #DC2626.
+- AppSpacing: xxs2 xs4 sm8 md12 lg16 xl20 xxl24 xxxl32 huge40. AppRadius: sm10 md16 lg20 xl28 pill.
+- "Wide" layout = `maxWidth >= 900 || WebFrameScope.active`.
+- Widget APIs (use exactly these):
+  - `AppButton(label, onPressed, variant, size, icon, isLoading, fullWidth)`.
+  - `AppAppBar(title, subtitle, actions, showBack, onBack)`. `CleanHeader` has **no** onBack.
+  - `AppDropdown<T>(items, itemLabel, onChanged, value, label, hint, prefixIcon, validator, enabled)`.
+  - `AppTextField` has no errorText, and its label is `Text.rich` → in tests use `find.textContaining(label, findRichText: true)`.
+  - `context.showToast(msg, type: ToastType.x)`. `Validators.requiredField('...')`.
+  - There is no `Skeleton` widget; use `SkeletonBox` / `ShimmerList`.
+  - Animations: only `.staggered(i)` / `.fadeInUp()` helpers. Use `RadioGroup`.
+  - Import `responsive.dart` (`screenWidth`), `extensions.dart` (`palette`), `app_motion.dart` and `WebFrameScope` explicitly.
+  - `SettingsSection` uppercases its titles.
+  - `UserModel.copyWith` has no createdAt/uid; `BookingModel.copyWith` has no holderRoll.
+- Layout gotchas: no `Expanded` inside an unbounded Row; no `LayoutBuilder` inside `IntrinsicHeight`;
+  never `push` a shell location; never set a controller `.text` inside `build`. ShellRoute for pushed pages was rejected.
+
+---
+
+## 9. Sandbox setup for YOU (verify before every push)
+
+The sandbox has about 2 GB RAM, so create a swap file first. A reset wipes /tmp, .cache, swap and node_modules.
+```bash
+# swap (check: cat /proc/swaps)
+sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+
+# clone
+cd /home/user && git clone https://github.com/ahmer-ali-bit/UniEvent-360.git && cd UniEvent-360
+
+# Flutter 3.44.0 (Linux)
+mkdir -p /home/user/.cache/sdk && cd /home/user/.cache/sdk && \
+  curl -sL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.44.0-stable.tar.xz | tar xJ
+git config --global --add safe.directory '*'
+export PATH=/home/user/.cache/sdk/flutter/bin:$PATH PUB_CACHE=/home/user/.cache/pub FLUTTER_SUPPRESS_ANALYTICS=true CI=true
+cd /home/user/UniEvent-360 && flutter pub get
+```
+
+**Create the placeholder `lib/firebase_options.dart`** (it is git-ignored, so it is never pushed. Do NOT commit it):
+```dart
+// PLACEHOLDER — this file is REPLACED when you run:  flutterfire configure
+// Until then the app still opens (Firebase features stay off).
+// ignore_for_file: type=lint
+import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+
+class DefaultFirebaseOptions {
+  static FirebaseOptions get currentPlatform {
+    throw UnsupportedError(
+      'Firebase is not configured yet. Run `flutterfire configure` in the project folder.',
+    );
+  }
+}
+```
+
+Verify:
+```bash
+flutter analyze                          # must be: No issues found!
+setsid bash -c 'flutter test --concurrency=1 > /home/user/full.log 2>&1' &   # ~8–10 min; poll the tail of full.log
+```
+Expected: **+1654: All tests passed!** (on the last full run it was +1653, and 1 test was added afterwards).
+
+**Firestore rules tests (81) with the emulator.** These need Java ≥ 21 + Node:
+```bash
+mkdir -p /home/user/emu && cd /home/user/emu
+curl -sL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse" -o jdk.tgz && mkdir jdk && tar xzf jdk.tgz -C jdk --strip-components=1
+cp /home/user/UniEvent-360/tool/rules_test/package.json . && npm install firebase-tools@^15 && npm install
+cd /home/user/UniEvent-360/tool/rules_test && ln -sfn /home/user/emu/node_modules node_modules && \
+export JAVA_HOME=/home/user/emu/jdk && export PATH=$JAVA_HOME/bin:$PATH && \
+/home/user/emu/node_modules/.bin/firebase emulators:exec --only firestore --project demo-unievent "node rules.test.mjs"
+```
+Run them whenever `firestore.rules` changes. Add tests to `rules.test.mjs` for new rules. Note: the emulator does not enforce indexes.
+
+### Test-writing rules (learned the hard way)
+- Call `TestWidgetsFlutterBinding.ensureInitialized()`. Run with `--concurrency=1`.
+- Use looped `pump()`, **not** `pumpAndSettle` (infinite animations).
+- Dialog buttons: use `.last`. Use fake Firestore inside `tester.runAsync`.
+  `scrollUntilVisible(..., scrollable: find.byType(Scrollable).last)`.
+- Screens that use SharedPreferences need `Provider<SharedPreferences>.value` in tests.
+- mocktail: don't name locals `verify`; use `hide AuthProvider` with firebase_auth; make methods async when the test expects Future errors.
+- fake_cloud_firestore: batches must be ≤500; DateTime reads back as local time; `sum()` on missing nested fields throws; use `FieldValue.delete()`.
+- Sorts need a tie-break. Use `Future.wait<Object>`. Set `MultiPage maxPages` for pdf.
+- `test/widgets/auth_screens_test.dart` contains an overflow-matrix harness (many screen sizes + keyboard), reusable for responsiveness checks.
+
+---
+
+## 10. GitHub workflow (agent ↔ user)
+
+- **Read:** clone the public repo (Section 9). Always `git pull` before you start new work.
+- **Push:** use the Arena **GitHub connector** (`list_connector_tools` with `github`, then use its tools to commit the changed files).
+  - Prefer committing straight to `main` if the tool allows it (the user wants it simple).
+  - If the connector works with a branch + Pull Request, open the PR and **merge it yourself** if a tool allows it. Otherwise give the
+    user the PR link and tell him to press "Merge pull request" → "Confirm merge".
+  - Never ask the user to paste a token in chat.
+  - Commit messages: short English, e.g. `Fix: System Analytics overview permission (QA-B1)`.
+- **Never commit:** `env.json`, `lib/firebase_options.dart`, `android/app/google-services.json`,
+  `ios/Runner/GoogleService-Info.plist`, `ios/firebase_app_id_file.json`, `.kilo/`, `build/`, `.dart_tool/`, `node_modules`.
+  `.gitignore` already covers them.
+- **After every push, tell the user:**
+  ```bash
+  cd ~/Documents/Flutter/"My Projects"/unievent_360 && git pull
+  ```
+  plus, only when needed:
+  - `flutter pub get` (pubspec changed)
+  - `firebase deploy --only firestore:rules` / `firebase deploy --only firestore:indexes` / `firebase deploy --only hosting`
+  - the run command(s)
+- **Mac-side caveats:**
+  - If `git pull` complains about local changes (e.g. `pubspec.lock`, `ios/Podfile.lock`, `ios/Runner.xcodeproj/project.pbxproj`,
+    android gradle files or `firebase.json` changed by `flutterfire configure` / `pod install`), tell him:
+    `git add . && git commit -m "Mac local changes" && git pull --no-rebase && git push`. Then pull those changes into your clone too.
+  - `hosting/auth/action.html` is marked `git update-index --skip-worktree` on the Mac, because his local copy has the real web
+    apiKey injected while the repo keeps the `__API_KEY__` placeholder.
+    - If you ever change that file, he must first run
+      `git update-index --no-skip-worktree hosting/auth/action.html && git checkout hosting/auth/action.html`, then `git pull`,
+      then `python3 tool/setup_action_page.py`, then `git update-index --skip-worktree hosting/auth/action.html`, then `firebase deploy --only hosting`.
+  - Also keep the placeholder `"__API_KEY__"` in the repo copy of action.html. Never commit a real key.
+- Git identity on the Mac: `Ahmer Ali <ahmerabid776@gmail.com>`. HTTPS + a Personal Access Token is saved in the macOS Keychain.
+
+---
+
+## 11. User's Mac environment (after a Mac reset on Dec 6, 2026)
+
+- macOS 15.8.3, **Intel** Mac, zsh, username `apple`.
+  - Project path: `/Users/apple/Documents/Flutter/My Projects/unievent_360` (note the space in "My Projects", so quote it).
+- Flutter **3.44.0** (downgraded from 3.50.1 via `git checkout 3.44.0` inside the Flutter SDK; channel shows `[user-branch]`, which is fine).
+- Xcode 16.4, Android SDK 36, Chrome. flutter doctor only shows the "Intel Macs deprecated" warning.
+- **Homebrew cannot be installed** (since Sept 2026 the official installer refuses Intel Macs). There is no npm/node.
+  Use instead:
+  - Firebase CLI standalone: `curl -sL https://firebase.tools | bash`
+  - CocoaPods: `sudo gem install cocoapods`. If the old system Ruby fails, find an alternative (e.g. pin older dependency gems).
+    MacPorts still supports Intel.
+- `flutterfire_cli` 1.5.0 is activated (`~/.pub-cache/bin` was added to `~/.zshrc`).
+- His iPhone device id: `00008020-001024D03E23002E`. The Xcode signing Team must be re-selected after the reset (part of the final steps).
+- Temurin/Java 21 status on the Mac is unknown (only needed for Android builds if Gradle complains).
+- `env.json` was created on the Mac. Remind him to keep a copy in Google Drive.
+- He uses VS Code (`open -a "Visual Studio Code" <file>`). Long terminal pastes (heredocs) break for him, so avoid them.
+  If a file must be edited by hand, have him open it in VS Code. Mostly you push, so this should be rare.
+
+### Restore status (as of this handoff)
+- ✅ Project restored from a zip, git repo created and pushed (commits `728efef`, merge `b7a889e`, `8b1eb04`, `59bb762` README).
+- ✅ `env.json`, `flutter pub get`, launcher icons + splash generated. ✅ Flutter 3.44.0.
+- ⏳ The user was given these steps; **results are NOT reported yet**:
+  1. `cd ~/Documents/Flutter/"My Projects"/unievent_360 && flutter pub get && flutter analyze && flutter test --concurrency=1` → expect clean + 1654
+  2. `curl -sL https://firebase.tools | bash` → `firebase --version && firebase login`
+  3. `flutterfire configure --project=unievent360-ahmer --platforms=android,ios,web` → then `python3 tool/setup_action_page.py`
+     → then (after the skip-worktree note above) `firebase deploy --only hosting`
+  4. `sudo gem install cocoapods && pod --version`
+- After these: redeploy rules + indexes, then commit+push the Mac-side generated changes (gradle / pbxproj / firebase.json /
+  lock files), then run on the iPhone simulator + Chrome, then continue QA.
+- `lib/firebase_options.dart` on the Mac is still the placeholder until flutterfire configure succeeds. Earlier the configure failed only because
+  the Firebase CLI was missing.
+
+---
+
+## 12. WHERE WE LEFT OFF (continue from here)
+
+1. **Ask for the results** of the 4 restore steps above (Section 11) and help fix any error, step by step.
+2. When the app runs again on the Mac → **continue the QA walkthrough** (Section 13).
+3. Then fix **QA-B1** and any bugs found in QA.
+4. Then the remaining QA flows (student, volunteer, uniorg, vol1, ...).
+
+---
+
+## 13. QA walkthrough status
+
+Goal (user's words): complete deep testing of every panel, "kuch bi miss na ho", step by step, easy.
+Devices: iOS simulator, Chrome, wireless iPhone, Android emulator if needed. Use **his own created accounts**:
+
+| Account | Email | Notes |
+|---|---|---|
+| Super Admin | ahmerabid776@gmail.com | his own password |
+| IT Admin | ahmerabid776+itadmin@gmail.com | Department · IT |
+| IT Organizer | s23binft1m01019@iub.edu.pk | created by IT Admin; temporary password held by the user |
+| CS Admin | ahmerabid776+csadmin@gmail.com | Department · CS |
+| Uni Organizer | ahmerabid776+uniorg@gmail.com | |
+| Test Volunteer | ahmerabid776+vol1@gmail.com | |
+
+The temporary passwords are with the user (not in this public file). A FOC (faculty) admin was not created yet.
+After the Mac reset the data is still in Firebase (cloud), so the accounts still exist.
+
+- Done and reported: STEP 1, STEP 2A, STEP 2B (SA panel, user creation, etc.).
+  - 5 issues found in round 1 → fixed: SA Overview layout, Department free-typeable, roll-number email rule for
+    dept/faculty organizers/volunteers, "page mode is invalid" email page.
+  - System Analytics error → **still open as QA-B1**.
+- **Sent but NOT yet reported:** checks C5 (1–3), C6, C7, D2, D4 (1–2) and **STEP 2C-1 (E1–E5)**:
+  - Log in as the IT Organizer → set the password using the user-held credentials.
+  - Create the event **'IT Tech Talk 2026'** (free, 50 seats, venue 'IT Seminar Hall') and **'Reject Test'** (Rs. 200, 30 seats).
+  - The IT Admin approves one and rejects the other.
+  - The SA and CS Admin must NOT see them in their approvals; check notifications.
+  - The organizer resubmits the rejected one with 40 seats.
+  - Ask him to (re)do and report these after the restore.
+- Next QA steps after that: student flows (register with an IUB email, browse, book free + paid sandbox, ticket/QR, saved,
+  waitlist, Q&A, rating), volunteer flows (scanner, attendance, duty), organizer extras (bookings, verify payments,
+  walk-in, volunteers/gates, reports/exports, postpone/cancel/refund), admin/SA extras (venues, users, audit,
+  settings, analytics), web layouts for every role, and responsiveness/overflow checks.
+
+**QA-B1:** System Analytics (SA, Chrome web, `/#/x/overview`, "This Month") → the Overview tab shows "Something went wrong.
+Please try again." + Retry. An earlier fix did not solve it. Likely cause: real Firestore permissions/aggregates (the #11 side effect, where
+whole-collection bookings/scans queries are denied for the SA) or a missing index. Files: `system_analytics_repository.dart`,
+`system_analytics_provider.dart`, `system_analytics_logic.dart`. The user said to fix it later ("bad mein fix krein ge"). Ask
+him for the browser console error (Chrome DevTools) when fixing.
+
+---
+
+## 14. Pending list (tell him all of this when he asks "kya baaki hai")
+
+1. QA walkthrough (Section 13) + **QA-B1** fix.
+2. Firebase Support ticket for the email-link empty apiKey (user action; guidance was given; the form needs his Google login).
+3. **FINAL Reply 3/3 (only when he asks):** Android release keystore + `key.properties`, SHA-1/SHA-256 into Firebase,
+   release APK/AAB build, web build + `firebase deploy --only hosting` (the web app), iPhone signing (re-select Team in Xcode),
+   and viva preparation.
+4. Re-layout checklist (postponed by the user).
+5. Small polish items:
+   - gallery viewer
+   - BookingSteps indicator
+   - search badge
+   - chart axes
+   - Dismissible debounce
+   - edit-inventory form reset
+   - SavedLogic for non-IUB
+   - remove unused `flutter_timezone`
+   - test hit-test warnings
+   - M32 unit suffix
+   - "Ticket(s)" wording
+
+---
+
+## 15. Dead ends — do NOT retry
+
+- Patching the Firebase Auth action URL/template (locked: `EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`). A client-side fix of `/__/auth/links` is impossible.
+- Admin-SDK / Cloud Functions solutions (they need Blaze/server). Firebase Storage (Blaze-only).
+- Google Maps (billing). Overpass API (unreliable). Public OSRM `router.project-osrm.org` (car only). Photon without a bbox.
+- `RawAutocomplete` for the department field (rejected). ShellRoute for pushed pages (rejected).
+- `device_info_plus` ≥12.4 (needs Xcode 26.1+; removed).
+- Upgrading Flutter / migrating to `material_ui`.
+- `npm i -g firebase-tools` / Homebrew on his Intel Mac (not available).
+
+### Free map services that work (verified Oct 2026)
+- Photon search: `https://photon.komoot.io/api/?q=&limit=&lang=en&bbox=minLon,minLat,maxLon,maxLat` (CORS *, GeoJSON, coordinates [lon, lat]).
+  Reverse: `/reverse?lat=&lon=&limit=8&radius=0.5&lang=en` (filter out osm_key highway).
+- Nominatim bounded: `viewbox=71.55,29.50,71.90,29.25&bounded=1`.
+  - IUB Baghdad campus: 29.3790280, 71.7647072
+  - S.E College Rd campus: 29.3982985, 71.6910248
+  - UCET: 29.3757726, 71.7604940
+- Routing: `https://routing.openstreetmap.de/routed-car|foot|bike/route/v1/driving/{lng,lat;lng,lat}?overview=full&geometries=polyline6&steps=true`.
+- Tiles:
+  - OSM `https://tile.openstreetmap.org/{z}/{x}/{y}.png`
+  - Carto Voyager `https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png`
+  - Esri World_Street_Map
+  - Esri roads overlay `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`
+
+---
+
+## 16. Short history (for context)
+
+1. The user first asked for module-by-module prompts. He then decided to build the **whole app in this one chat** instead.
+2. Foundation (Parts 1–9) → Firebase CLI setup → modules 00B…M33 (M13 dropped) → web re-layouts → final rules tests →
+   rules + indexes deployed → iOS fix (device_info_plus removed) → FYP proposal document.
+3. Oct 27:
+   - 18 change requests implemented (pending_changes #1–#18: free-text venue, refund note, custom-location directions,
+     1 ticket per student with full data, batch from roll, reports fix, add-volunteer fix, ticket redesign, role ownership,
+     privacy #11, "Developed by Ahmer Abid" credit, audience level #13, delete gate, walk-in history, avatar crop,
+     verify-before-set-password, uniform home cards).
+   - Then the QA round-1 fixes and the email-link fix (own action page + paste sheet).
+4. Dec 6: the Mac was reset. The project was restored from a Drive zip (`unievent_360.zip`, Drive id `1zyM8VySr5uJ-3N8vQPk6SJGyR6GJSOwp`)
+   and then pushed to GitHub. From now on GitHub is the source of truth.
+
+
+## 17. Current Arena session status
+
+- The active Arena branch was based on commit `2fb461a` and contains only the project documents, not the Flutter app. GitHub `main` at `59bb762` contains the app but has unrelated history. Do not assume this branch is based on main.
+- Flutter setup, analyze, and tests could not be run on this branch. The Flutter SDK download host is not accessible in this sandbox. Restore-step results from the Mac are still pending.
+- The GitHub connector was reported unsupported in this session; use authenticated git/gh on the active branch. Never push to a different branch.
