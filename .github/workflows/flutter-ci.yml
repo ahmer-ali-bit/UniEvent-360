@@ -39,18 +39,12 @@ jobs:
       - name: Tests
         run: |
           set +e
-          flutter test --concurrency=1 > /tmp/test.log 2>&1
+          flutter test --concurrency=1 --reporter json > /tmp/test.json 2>/tmp/test.err
           code=$?
+          python3 tool/ci/summarize_tests.py /tmp/test.json || true
           if [ "$code" -ne 0 ]; then
-            # Short annotations (readable through the GitHub API).
-            grep -E '\[E\]|Test failed|Some tests failed' /tmp/test.log \
-              | head -10 | sed 's/::/#/g' | while IFS= read -r line; do
-                echo "::error::$line"
-              done
-            echo "----- last 150 lines -----"
-            tail -150 /tmp/test.log
-          else
-            tail -5 /tmp/test.log
+            echo "----- stderr (last 40 lines) -----"
+            tail -40 /tmp/test.err
           fi
           exit "$code"
 
@@ -59,6 +53,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: flutter-test-log
-          path: /tmp/test.log
+          path: |
+            /tmp/test.json
+            /tmp/test.err
           if-no-files-found: ignore
           retention-days: 3
