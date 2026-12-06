@@ -40,13 +40,15 @@ enum SavedAction {
   live('View'),
   ended('Ended'),
   cancelled('Cancelled'),
+  restricted('Not for you'),
   unavailable('Remove');
 
   const SavedAction(this.label);
   final String label;
 
   /// Grey, not tappable.
-  bool get disabled => this == ended || this == cancelled;
+  bool get disabled =>
+      this == ended || this == cancelled || this == restricted;
 }
 
 /// Small pill on a card: reminder, live, starting soon, or countdown.
@@ -130,6 +132,13 @@ abstract final class SavedLogic {
     if (!e.startAt.isAfter(now)) return SavedAction.live;
     if (!e.bookingMode.allowsOnline || !e.onlineBookingEnabled) {
       return SavedAction.atVenue;
+    }
+    // A department/faculty event closed to outsider students stays saved,
+    // but there is nothing to book (the detail page says the same).
+    if (!e.allowOutsiders &&
+        PricingCalculator.resolvePricingType(user, e) ==
+            PricingType.outsider) {
+      return SavedAction.restricted;
     }
     if (soldOut(e)) return SavedAction.soldOut;
     return SavedAction.book;

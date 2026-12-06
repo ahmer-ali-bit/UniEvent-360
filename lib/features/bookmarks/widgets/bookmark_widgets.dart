@@ -189,6 +189,11 @@ class SavedActionButton extends StatelessWidget {
       SavedAction.booked => (Icons.check_rounded, AppColors.success, true),
       SavedAction.pay => (null, AppColors.accent, false),
       SavedAction.soldOut => (null, AppColors.error, true),
+      SavedAction.restricted => (
+        Icons.lock_outline_rounded,
+        AppColors.warning,
+        true,
+      ),
       SavedAction.unavailable => (
         Icons.delete_outline_rounded,
         AppColors.error,

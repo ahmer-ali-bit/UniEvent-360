@@ -216,6 +216,28 @@ void main() {
     expect(act(item(e)), SavedAction.book);
     expect(SavedAction.ended.disabled, isTrue);
     expect(SavedAction.book.disabled, isFalse);
+
+    // Department event closed to outsiders: the student of another
+    // department keeps it saved but has nothing to book.
+    final locked = disco(
+      'e2',
+      level: EventLevel.department,
+      dept: 'SE',
+      outsiders: false,
+    );
+    expect(act(item(locked)), SavedAction.restricted);
+    expect(SavedAction.restricted.disabled, isTrue);
+    expect(SavedAction.restricted.label, 'Not for you');
+    // The same event for a student of that department is bookable.
+    expect(
+      SavedLogic.action(item(locked), student(dept: 'SE'), now),
+      SavedAction.book,
+    );
+    // Open-to-outsiders department events still book.
+    expect(
+      act(item(disco('e3', level: EventLevel.department, dept: 'SE'))),
+      SavedAction.book,
+    );
   });
 
   group('pill', () {

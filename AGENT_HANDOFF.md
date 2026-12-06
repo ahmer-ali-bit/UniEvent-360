@@ -610,8 +610,15 @@ then either add the missing index to `firestore.indexes.json` or adjust the rule
    - ✅ M32 unit suffix (already complete: `SettingField.format` → `20,000 seats`)
    - ✅ "Ticket(s)" wording (`Formatters.ticketCount` → `1 Ticket` / `3 Tickets`)
    - ✅ test hit-test warnings (CI is clean: no warnings in the suite)
-   - ⏳ **edit-inventory form reset** and **SavedLogic for non-IUB** — meaning is unclear from the old
-     notes; ask the user to show the exact screen/behaviour before changing anything.
+   - ✅ **SavedLogic for non-IUB** — SOLVED: a *restricted* event (department/faculty event with
+     `allowOutsiders = false`) saved by a student of another department used to show "Book Now" and then
+     the booking screen refused. Now `SavedLogic.action` returns the new `SavedAction.restricted`
+     ("Not for you", lock icon, greyed) — the same rule as `PricingCalculator.canBook`.
+     Tested in `saved_logic_test.dart`.
+   - ✅ **edit-inventory form reset** — every inventory screen checked (walk-in, refund, bookings,
+     inventory): the walk-in form resets on "Issue another" (controllers cleared + `provider.reset()`,
+     the tier is deliberately kept), refund/details panels are re-created per open, and event editing
+     locks prices/seats once approved. No stale-form bug found.
 
 ---
 
