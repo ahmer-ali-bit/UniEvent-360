@@ -57,6 +57,19 @@ jobs:
           python3 tool/ci/summarize_tests.py /tmp/test.json
           exit "$code"
 
+      # The web build is what ships to Firebase Hosting: catch build-time
+      # errors (tree shaking, web-only plugins) before a deploy.
+      - name: Web build
+        run: |
+          set +e
+          flutter build web --release --no-tree-shake-icons > /tmp/web.log 2>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            tail -c 3000 /tmp/web.log > /tmp/web.tail
+            python3 tool/ci/annotate_tail.py /tmp/web.tail
+          fi
+          exit "$code"
+
       - name: Keep the test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -65,5 +78,6 @@ jobs:
           path: |
             /tmp/test.json
             /tmp/test.err
+            /tmp/web.log
           if-no-files-found: ignore
           retention-days: 3

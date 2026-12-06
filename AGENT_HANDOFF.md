@@ -400,6 +400,8 @@ inside the sandbox. Do not waste a turn retrying (openssl SSL_ERROR_SYSCALL / EO
 - `.github/workflows/flutter-ci.yml` — on every push: Flutter 3.44.0, copies
   `tool/ci/firebase_options.placeholder.dart` → `lib/firebase_options.dart`, runs
   `flutter analyze` and `flutter test --concurrency=1 --reporter json`.
+- A **web release build** (`flutter build web --release`) runs after the tests on every push, so a
+  deploy can never hit a build error that CI did not see.
 - `tool/ci/summarize_tests.py` turns the JSON report into check-run **annotations**
   (`::error title=FAILED <test>`) because the raw job log is NOT downloadable from the sandbox.
 - Read results with:
