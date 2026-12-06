@@ -12,6 +12,7 @@ import 'package:unievent_360/features/reports/logic/export_logic.dart';
 import 'package:unievent_360/providers/report_export_provider.dart';
 
 import '../helpers/export_fakes.dart';
+import '../helpers/test_clock.dart';
 import '../helpers/notification_fakes.dart';
 import '../helpers/report_fakes.dart';
 
@@ -133,8 +134,8 @@ void main() {
       expect(
         [for (final f in r.files) f.name],
         [
-          'unievent-${ExportType.events.slug}-report-20261001-20261025.pdf',
-          'unievent-${ExportType.events.slug}-report-20261001-20261025.csv',
+          'unievent-${ExportType.events.slug}-report-${shiftDayKey(10, 1)}-${shiftDayKey(10, 25)}.pdf',
+          'unievent-${ExportType.events.slug}-report-${shiftDayKey(10, 1)}-${shiftDayKey(10, 25)}.csv',
         ],
       );
       expect(r.files.first.path, startsWith('/docs/reports/'));

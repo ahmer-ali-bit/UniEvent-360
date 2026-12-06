@@ -7,7 +7,7 @@ import 'package:unievent_360/data/services/staff_account_service.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration userAdminShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+final Duration userAdminShift = monthShift;
 
 
 /// Records staff-login calls instead of using a second Firebase app.

@@ -10,7 +10,7 @@ import 'event_fakes.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration reportShift = testShiftFrom(DateTime.utc(2026, 10, 25));
+final Duration reportShift = monthShift;
 
 
 /// Fixed "now" for M24 tests: 25 Oct 2026, 12:00 PM PKT.

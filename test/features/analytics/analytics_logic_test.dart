@@ -5,6 +5,7 @@ import 'package:unievent_360/features/analytics/logic/analytics_logic.dart';
 import 'package:unievent_360/features/reports/logic/report_logic.dart';
 
 import '../../helpers/report_fakes.dart';
+import '../../helpers/test_clock.dart';
 
 DateTime day(int y, int m, int d) => DateTime(y, m, d);
 
@@ -166,7 +167,7 @@ void main() {
       final w = AnalyticsWindow.of(AnalyticsSpan.thisMonth, now);
       expect(
         AnalyticsLogic.fileName(ReportMetric.revenue, w, 'csv'),
-        'unievent-revenue-report-20261001-20261025.csv',
+        'unievent-revenue-report-${shiftDayKey(10, 1)}-${shiftDayKey(10, 25)}.csv',
       );
       expect(ReportMetric.fromName('users'), ReportMetric.users);
       expect(ReportMetric.fromName('nope'), ReportMetric.events);

@@ -10,7 +10,7 @@ import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock
 /// (anchored on the scenario's "now": Tue 3 Nov 2026, 10:00 AM PKT).
-final Duration discoShift = testShiftFrom(DateTime.utc(2026, 11, 3));
+final Duration discoShift = monthShift;
 
 /// "Now" of the M05 tests: Tue 3 Nov 2026, 10:00 AM PKT, moved to tomorrow.
 /// Week = Mon 2 Nov → Sun 8 Nov.

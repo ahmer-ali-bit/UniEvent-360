@@ -19,11 +19,12 @@ import 'package:unievent_360/features/reports/logic/export_logic.dart';
 
 import 'report_fakes.dart';
 import 'user_admin_fakes.dart';
+import 'test_clock.dart';
 
 /// 1 – 25 Oct 2026 (PKT days).
 final ExportWindow octWindow = ExportWindow(
-  DateUtilsX.fromPkt(2026, 10, 1),
-  DateUtilsX.fromPkt(2026, 10, 26),
+  shiftPkt(10, 1),
+  shiftPkt(10, 26),
 );
 
 final UserModel exportSuper = testUser(
@@ -213,15 +214,15 @@ Future<FakeFirebaseFirestore> seedExport() async {
   for (final b in bookings.entries) {
     await db.doc(FirestorePaths.booking(b.key)).set(b.value);
   }
-  for (final (day, live) in [('20261018', 1000), ('20261020', 300)]) {
+  for (final (day, live) in [(shiftDayKey(10, 18), 1000), (shiftDayKey(10, 20), 300)]) {
     await db.doc(FirestorePaths.statsDaily(day)).set({
       'date': day,
       'revenueLive': live,
       'bookings': 1,
     });
   }
-  await db.doc(FirestorePaths.statsDaily('20260915')).set({
-    'date': '20260915',
+  await db.doc(FirestorePaths.statsDaily(shiftDayKey(9, 15))).set({
+    'date': shiftDayKey(9, 15),
     'revenueLive': 9999,
   });
   final users = [

@@ -17,6 +17,7 @@ import 'package:unievent_360/features/reports/logic/report_logic.dart';
 import 'package:unievent_360/providers/system_analytics_provider.dart';
 
 import '../helpers/system_analytics_fakes.dart';
+import '../helpers/test_clock.dart';
 
 class _Pdf extends SystemAnalyticsPdfService {
   String? period;
@@ -168,8 +169,8 @@ void main() {
     expect(pdf.period, 'This Month');
     await p.exportCsv();
     expect(share.shared, [
-      'unievent-system-analytics-20261025.pdf',
-      'unievent-system-analytics-20261025.csv',
+      'unievent-system-analytics-${shiftDayKey(10, 25)}.pdf',
+      'unievent-system-analytics-${shiftDayKey(10, 25)}.csv',
     ]);
     expect(share.csv!.trim().split('\n'), hasLength(13));
     expect(p.exporting, isFalse);

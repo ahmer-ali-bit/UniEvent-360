@@ -6,7 +6,7 @@ import 'package:unievent_360/data/services/cloudinary_service.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration venueShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+final Duration venueShift = monthShift;
 
 
 /// Records uploads instead of calling Cloudinary.

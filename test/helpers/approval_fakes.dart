@@ -9,7 +9,7 @@ import 'venue_fakes.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration approvalShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+final Duration approvalShift = monthShift;
 
 
 /// [u] with approval-scope fields (UserModel.copyWith has none).

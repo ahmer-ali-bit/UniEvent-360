@@ -4,6 +4,7 @@ import 'package:unievent_360/features/reports/logic/export_logic.dart';
 
 import '../../helpers/export_fakes.dart';
 import '../../helpers/report_fakes.dart';
+import '../../helpers/test_clock.dart';
 
 void main() {
   group('ExportLogic.window', () {
@@ -72,7 +73,7 @@ void main() {
   test('file name, monthly switch and size text', () {
     expect(
       ExportLogic.fileName(ExportType.financial, octWindow, 'pdf'),
-      'unievent-financial-report-20261001-20261025.pdf',
+      'unievent-financial-report-${shiftDayKey(10, 1)}-${shiftDayKey(10, 25)}.pdf',
     );
     expect(ExportLogic.monthly(octWindow), isFalse);
     expect(

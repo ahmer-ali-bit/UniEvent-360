@@ -9,7 +9,7 @@ import 'user_admin_fakes.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration organizerShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+final Duration organizerShift = monthShift;
 
 
 /// Organizer with M26 stats (department + events + ratings + since).

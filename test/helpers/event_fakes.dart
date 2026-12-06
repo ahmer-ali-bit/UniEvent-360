@@ -7,7 +7,7 @@ import 'package:unievent_360/data/models/venue_slot.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration eventShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+final Duration eventShift = monthShift;
 
 /// "Now" of the M18 tests: 1 Nov 2026, 9:00 AM PKT, moved to tomorrow.
 final DateTime eventNow = DateTime.utc(2026, 11, 1, 4).add(eventShift);
@@ -61,13 +61,17 @@ Future<void> seedEvents(FakeFirebaseFirestore db, List<EventModel> events) =>
       for (final e in events) db.doc(FirestorePaths.event(e.id)).set(e.toMap()),
     ]);
 
-/// One booked slot on `v1` for 5 Nov.
+/// One booked slot on `v1` for day 5 of the fixture month.
 Future<void> seedSlot(
   FakeFirebaseFirestore db,
   VenueSlot slot, {
   String venueId = 'v1',
-}) => db.doc(FirestorePaths.venueSchedule(venueId, '20261105')).set({
-  'venueId': venueId,
-  'dayKey': '20261105',
-  'slots': [slot.toMap()],
-});
+  String? dayKey,
+}) {
+  final key = dayKey ?? shiftDayKey(11, 5);
+  return db.doc(FirestorePaths.venueSchedule(venueId, key)).set({
+    'venueId': venueId,
+    'dayKey': key,
+    'slots': [slot.toMap()],
+  });
+}

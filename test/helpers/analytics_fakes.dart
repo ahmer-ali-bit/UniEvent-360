@@ -8,6 +8,7 @@ import 'package:unievent_360/data/repositories/analytics_repository.dart';
 import 'approval_fakes.dart';
 import 'report_fakes.dart';
 import 'user_admin_fakes.dart';
+import 'test_clock.dart';
 
 /// M28 tests share the M24 clock: 25 Oct 2026, 12:00 PM PKT.
 DateTime get analyticsNow => reportNow;
@@ -133,7 +134,7 @@ Future<FakeFirebaseFirestore> seedAnalytics() async {
   });
   for (final (day, data) in [
     (
-      '20261005',
+      shiftDayKey(10, 5),
       {
         'revenueLive': 1000,
         'revenueCash': 200,
@@ -142,14 +143,14 @@ Future<FakeFirebaseFirestore> seedAnalytics() async {
         'bookings': 3,
       },
     ),
-    ('20261020', {'revenueLive': 2000, 'bookings': 2}),
-    ('20260910', {'revenueLive': 600, 'bookings': 1}),
+    (shiftDayKey(10, 20), {'revenueLive': 2000, 'bookings': 2}),
+    (shiftDayKey(9, 10), {'revenueLive': 600, 'bookings': 1}),
   ]) {
     await db.doc('stats/daily_$day').set({'date': day, ...data});
   }
   await db.doc(FirestorePaths.statsGlobal).set({'revenueLive': 99999});
-  await db.doc('stats/monthly_202610').set({
-    'month': '202610',
+  await db.doc('stats/monthly_${shiftMonthKey(10, 15)}').set({
+    'month': shiftMonthKey(10, 15),
     'revenueLive': 99999,
   });
   for (final (id, org, status, at) in [

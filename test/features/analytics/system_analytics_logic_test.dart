@@ -5,6 +5,7 @@ import 'package:unievent_360/features/analytics/logic/system_analytics_logic.dar
 
 import '../../helpers/event_fakes.dart';
 import '../../helpers/report_fakes.dart';
+import '../../helpers/test_clock.dart';
 
 /// M31 — pure maths of System Analytics.
 void main() {
@@ -24,11 +25,11 @@ void main() {
     test('last 12 months, oldest first, this month last', () {
       final keys = SystemLogic.lastMonths(now);
       expect(keys, hasLength(12));
-      expect(keys.first, '202511');
-      expect(keys.last, '202610');
+      expect(keys.first, shiftedMonthAgo(11));
+      expect(keys.last, shiftedMonthAgo(0));
       expect(
-        SystemLogic.lastMonths(DateTime.utc(2026, 1, 31, 20)).last,
-        '202602',
+        SystemLogic.lastMonths(shiftPkt(1, 31, 20)).last,
+        shiftMonthKey(2, 1),
         reason: '1 AM PKT on 1 Feb',
       );
     });
@@ -42,8 +43,8 @@ void main() {
     test('last 14 days, today last', () {
       final days = SystemLogic.lastDays(now);
       expect(days, hasLength(14));
-      expect(days.first, '20261012');
-      expect(days.last, '20261025');
+      expect(days.first, shiftDayKey(10, 12), reason: '13 days before 25th');
+      expect(days.last, shiftDayKey(10, 25));
     });
   });
 
@@ -171,7 +172,7 @@ void main() {
     test('file name', () {
       expect(
         SystemLogic.fileName(now, 'pdf'),
-        'unievent-system-analytics-20261025.pdf',
+        'unievent-system-analytics-${shiftDayKey(10, 25)}.pdf',
       );
     });
   });

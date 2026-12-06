@@ -8,7 +8,7 @@ import 'user_admin_fakes.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration auditShift = testShiftFrom(DateTime.utc(2026, 10, 20));
+final Duration auditShift = monthShift;
 
 
 /// M30 — fixed clock for repository / provider tests (Oct 20, 2026 PKT).

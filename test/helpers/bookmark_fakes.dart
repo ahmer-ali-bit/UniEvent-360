@@ -8,7 +8,7 @@ import 'package:unievent_360/data/repositories/bookmark_repository.dart';
 import 'test_clock.dart';
 
 /// Whole-day shift that keeps the fixtures ahead of the real clock.
-final Duration bookmarkShift = testShiftFrom(DateTime.utc(2026, 11, 1));
+final Duration bookmarkShift = monthShift;
 
 
 /// A bookmark of [e] saved [ago] before [at].
