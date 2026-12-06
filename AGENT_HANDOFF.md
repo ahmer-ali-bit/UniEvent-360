@@ -315,6 +315,12 @@ maintenance mode, profile (avatar crop, interests, change password, delete accou
 
 ## 9. Sandbox setup for YOU (verify before every push)
 
+> **⚠️ Dec 6, 2026 — the current Arena sandbox has NO Flutter/Dart and cannot install it.**
+> Network is allowlisted to `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org`,
+> `files.pythonhosted.org` only, so `storage.googleapis.com` (Flutter/Dart SDK, pub.dev) and `dl.google.com` are blocked.
+> **However GitHub Actions DOES work here** — see Section 9b. Every push is verified by CI; no need to ask the user to run
+> `flutter analyze` / `flutter test` on the Mac. If a future sandbox has the full network, the commands below work again.
+
 The sandbox has about 2 GB RAM, so create a swap file first. A reset wipes /tmp, .cache, swap and node_modules.
 ```bash
 # swap (check: cat /proc/swaps)
@@ -407,17 +413,24 @@ inside the sandbox. Do not waste a turn retrying (openssl SSL_ERROR_SYSCALL / EO
 
 The old suite hard-coded October/November **2026** dates. Once the real clock passed them,
 ~23 tests failed for no code reason (upcoming events became past, day keys/month rollups
-moved). Fix: every dated fixture now adds `monthShift`, a whole number of **calendar months**
-from the 1st of a 31-day month to the 1st of another 31-day month, so day-of-month, month
-distance and weekdays all stay as written while the scenario stays ahead of the real clock.
+moved). Fix: every dated fixture adds `monthShift` — a whole number of **months AND weeks**,
+picked from the 1st of one 31-day month to the 1st of a later 31-day month whose distance is a
+multiple of 7. So day-of-month, month distance and weekdays all stay exactly as written while the
+scenario stays ≥ 10 days ahead of the real clock. `monthShift` grows over time on its own; never
+hard-code a shifted date or key.
 
-Helpers: `shiftPkt(month, day, [hour])`, `shiftDayKey(month, day)`, `shiftMonthKey(month)`,
-`shiftedMonthAgo(n)`, `shiftedNow`. Use them for **any** new date key / expected file name in
-tests instead of literals. Widget tests whose screens call `DateTime.now()` directly must seed
-`DateTime.now()`-relative data (see `test/widgets/approval_screens_test.dart`).
+Helpers in `test/helpers/test_clock.dart`:
+`shiftPkt(month, day, [hour])` (a PKT instant), `shiftDate(month, day)` (a plain calendar day, for
+custom ranges), `shiftDayKey(month, day)` (`yyyyMMdd`), `shiftMonthKey(month)` (`yyyyMM`),
+`shiftedNow`, `shiftedMonthAgo(n)`.
 
-Status of that migration: analyze clean; the suite went 23 → **10 failing** and the rest is
-being finished (see Section 12).
+Rules for new tests:
+- Never write a literal `'2026…'` date/key in a shifted fixture, seed or expectation — always compute.
+- Prefer deriving the expectation from the object under test (`w.start`, `ExportWindow(...).label`),
+  but never make an assertion self-fulfilling (don't compare a label with that same label builder
+  unless something else pins the value too).
+
+Status: **DONE — the whole suite is green in CI (run 47653012057).** Analyze clean, all tests pass.
 
 ---
 
@@ -428,6 +441,17 @@ being finished (see Section 12).
   - Prefer committing straight to `main` if the tool allows it (the user wants it simple).
   - If the connector works with a branch + Pull Request, open the PR and **merge it yourself** if a tool allows it. Otherwise give the
     user the PR link and tell him to press "Merge pull request" → "Confirm merge".
+
+- **Read:** clone the public repo (Section 9). Always `git pull` before you start new work.
+- **Push (Dec 6, 2026 — worked out):** the Arena `github` connector is **not available** (`unsupported`). Use the pre-authenticated
+  `git` + `gh` CLI in the sandbox instead (identity `Ahmer Ali <ahmerabid776@gmail.com>`, works for `git push` and `gh`):
+  ```bash
+  git checkout -B arena/<session>-unievent-360   # the session branch (never push anywhere else)
+  git commit -am "Fix: ..." && git push origin HEAD
+  gh pr create --base main --head arena/<session>-unievent-360 --title "..." --body "..."
+  gh pr merge <n> --merge        # must be the LAST command in the chain
+  ```
+  The user then gets one short summary + `git pull` on the Mac.
   - Never ask the user to paste a token in chat.
   - Commit messages: short English, e.g. `Fix: System Analytics overview permission (QA-B1)`.
 - **Never commit:** `env.json`, `lib/firebase_options.dart`, `android/app/google-services.json`,
@@ -493,28 +517,25 @@ being finished (see Section 12).
 
 As of 6 Dec 2026 (this chat):
 
-1. **Repo/sandbox**
-   - Branch `arena/d3f2e6e0-unievent-360` → PR **#3** → `main`.
-   - `AGENT_HANDOFF.md` is committed at the repo root (keep updating it).
-   - CI added and working (Section 9b). `flutter analyze` = **clean**.
-2. **Time-dependent test suite (in progress)**
-   - Root cause found + documented (Section 9b). 23 → 10 failing tests.
-   - Still failing (all fixture/expected-key mismatches, NOT app bugs):
-     analytics + report *widget* tests (screens use `DateTime.now()` while fixtures are
-     shifted), PostponeProvider clash tests, ReportsProvider range reload, report buckets
-     labels, audit custom-range test.
-   - Next action: make those widget/provider tests seed `DateTime.now()`-relative data
-     (or inject a clock where the provider already supports it), then get a **green run** and
-     merge PR #3.
-3. **Then (unchanged from before)**
-   - Ask the user for the results of the 4 restore steps (Section 11) and fix errors.
-   - Continue the QA walkthrough (Section 13) and fix **QA-B1** (System Analytics overview).
-   - `hosting/auth/action.html` note still applies (never commit a real apiKey).
+**Session log**
+- ✅ `AGENT_HANDOFF.md` at the repo root, merged into `main` (PR #2).
+- ✅ CI (`.github/workflows/flutter-ci.yml`) added, green: analyze clean + full test suite passing.
+- ✅ Time-dependent test suite fixed for good: `test/helpers/test_clock.dart` shifts every dated
+  fixture forward (whole months AND whole weeks), so day-of-month, month distance and weekdays all
+  stay as written. 23 date failures → 0, no app code changed.
+- ⏳ Waiting on the user: (a) results of the 4 restore steps (Section 11), (b) the Chrome DevTools
+  console error for **QA-B1**.
+
+**Next steps, in order**
+1. Merge PR #3 into `main` (identical work; if it conflicts because of this file, it is only docs).
+2. Ask for the results of the 4 restore steps (Section 11) and fix whatever fails.
+3. Continue the QA walkthrough (Section 13); fix **QA-B1** once the console error is known.
+4. Then the remaining QA flows (student, volunteer, organizers, admins, web layouts).
 
 ### Sandbox facts worth remembering
 - Swap file: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
-- `gh` works (logged in as `ahmer-ali-bit`); `git push` to the Arena branch works.
-- Node/npm and `python3` are available; `pip` cannot install Flutter/Dart.
+- `gh` works as `ahmer-ali-bit`; `git push` to the Arena session branch works; **GitHub Actions works**.
+- Node/npm and `python3` are available; Flutter/Dart cannot be installed (blocked hosts).
 
 ## 13. QA walkthrough status
 
@@ -549,8 +570,9 @@ After the Mac reset the data is still in Firebase (cloud), so the accounts still
   walk-in, volunteers/gates, reports/exports, postpone/cancel/refund), admin/SA extras (venues, users, audit,
   settings, analytics), web layouts for every role, and responsiveness/overflow checks.
 
-**QA-B1:** System Analytics (SA, Chrome web, `/#/x/overview`, "This Month") → the Overview tab shows "Something went wrong.
-Please try again." + Retry. An earlier fix did not solve it. Likely cause: real Firestore permissions/aggregates (the #11 side effect, where
+**QA-B1:** System Analytics (SA, Chrome web, `/system/analytics`, "This Month") → the Overview tab shows "Something went
+wrong" (the generic `ErrorState` title) + Retry. An earlier fix did not solve it. Likely cause: real Firestore
+permissions/aggregates (the #11 side effect, where
 whole-collection bookings/scans queries are denied for the SA) or a missing index. Files: `system_analytics_repository.dart`,
 `system_analytics_provider.dart`, `system_analytics_logic.dart`. The user said to fix it later ("bad mein fix krein ge"). Ask
 him for the browser console error (Chrome DevTools) when fixing.
