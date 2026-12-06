@@ -21,7 +21,6 @@ import 'package:unievent_360/providers/connectivity_provider.dart';
 import '../helpers/analytics_fakes.dart';
 import '../helpers/approval_fakes.dart';
 import '../helpers/notification_fakes.dart';
-import '../helpers/test_clock.dart';
 
 class _Online extends ConnectivityService {
   @override
