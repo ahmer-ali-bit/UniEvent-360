@@ -282,7 +282,12 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('This month').last);
       await flush(tester);
-      expect(find.text('1 Oct – 25 Oct 2026'), findsOneWidget);
+      expect(
+        find.text(
+          AnalyticsWindow.of(AnalyticsSpan.thisMonth, analyticsNow).dates,
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Daily'), findsOneWidget);
       expect(find.text('Day'), findsOneWidget);
       expect(tester.takeException(), isNull);

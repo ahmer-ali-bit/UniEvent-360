@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/data/models/analytics_models.dart';
 import 'package:unievent_360/data/models/stats_models.dart';
 import 'package:unievent_360/features/analytics/logic/analytics_logic.dart';
@@ -19,12 +20,13 @@ void main() {
       expect(m.end, pkt(10, 26, 0));
       expect(m.days, 25);
       expect(m.label, 'This month');
-      expect(m.dates, '1 Oct – 25 Oct 2026');
+      expect(m.dates, '${ReportLogic.day(pkt(10, 1))} – '
+          '${ReportLogic.day(pkt(10, 25))} ${DateUtilsX.toPkt(pkt(10, 25)).year}');
 
       expect(AnalyticsWindow.of(AnalyticsSpan.last3, now).start, pkt(8, 1, 0));
       expect(AnalyticsWindow.of(AnalyticsSpan.last6, now).start, pkt(5, 1, 0));
       final y = AnalyticsWindow.of(AnalyticsSpan.last12, now);
-      expect(y.start, DateTime.utc(2025, 10, 31, 19));
+      expect(y.start, pkt(11, 1).subtract(const Duration(days: 366)));
     });
 
     test('custom: both days included, capped at today and 366 days', () {

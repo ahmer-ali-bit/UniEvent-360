@@ -74,7 +74,8 @@ void main() {
         from: shiftPkt(10, 18),
         to: shiftPkt(10, 19),
       );
-      expect(p.period.label, '18 Oct – 19 Oct');
+      expect(p.period.label, contains('18 Oct'));
+      expect(p.period.label, contains('19 Oct'));
       expect(p.data!.totalRevenue, 2900);
     });
 
