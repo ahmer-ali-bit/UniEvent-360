@@ -18,8 +18,6 @@ final Duration monthShift = _computeMonthShift();
 /// Floor: the fixtures must stay at least this far ahead of the real clock.
 const _margin = Duration(days: 10);
 
-const List<int> _longMonths = [1, 3, 5, 7, 8, 10, 12];
-
 DateTime get _fixtureStart => DateTime.utc(2026, 11, 1);
 
 Duration _computeMonthShift() {

@@ -93,7 +93,7 @@ def main(path: str) -> int:
     if len(body) > 60000:
         body = body[:59900] + "\n… more failures cut"
     title = f"{len(failures)} test failures"
-    print(f"::error title={title}::{body.replace(chr(10), '%0A')}")
+    print(f"::error title={title}::{body}")
     return 1
 
 
