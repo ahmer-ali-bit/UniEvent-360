@@ -80,7 +80,7 @@ def main(path: str) -> int:
                 lines: list[str] = []
                 for chunk in printed.get(key, []):
                     lines.extend(interesting(chunk))
-                detail = " | ".join(list(dict.fromkeys(lines))[:5])
+                detail = " | ".join(list(dict.fromkeys(lines))[:8])
                 failures.append((name, f"{error} {detail}".strip()[:1200]))
 
     print(f"passed={ok} failed={len(failures)}")
@@ -90,7 +90,8 @@ def main(path: str) -> int:
     # that carries every failure: title = count, body = "name :: detail" lines.
     # Workflow commands are capped at 4096 chars each, so pack the failures
     # into a few short annotations instead of one giant one.
-    lines = list(dict.fromkeys(f"- {name} :: {err[:150]}" for name, err in failures))
+    cap = 900 if len(failures) <= 4 else 150
+    lines = list(dict.fromkeys(f"- {name} :: {err[:cap]}" for name, err in failures))
     chunks: list[list[str]] = [[]]
     for line in lines:
         if sum(len(x) for x in chunks[-1]) + len(line) > 3400:
@@ -98,7 +99,7 @@ def main(path: str) -> int:
         chunks[-1].append(line)
     for i, chunk in enumerate(chunks[:10]):
         title = f"{len(failures)} test failures ({i + 1}/{len(chunks)})"
-        print(f"::error title={title}::" + " | ".join(chunk))
+            print(f"::error title={title}::" + " | ".join(chunk))
     return 1
 
 
