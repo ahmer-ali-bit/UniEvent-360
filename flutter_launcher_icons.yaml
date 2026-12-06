@@ -1,0 +1,15 @@
+# UniEvent 360 launcher icons (FINAL). Run: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/branding/app_icon.png"
+  remove_alpha_ios: true
+  min_sdk_android: 24
+  adaptive_icon_background: "#4F46E5"
+  adaptive_icon_foreground: "assets/branding/app_logo.png"
+  adaptive_icon_foreground_inset: 0
+  web:
+    generate: true
+    image_path: "assets/branding/app_icon.png"
+    background_color: "#4F46E5"
+    theme_color: "#4F46E5"

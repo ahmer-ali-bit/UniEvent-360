@@ -1,0 +1,10 @@
+# UniEvent 360 native splash (FINAL). Run: dart run flutter_native_splash:create
+flutter_native_splash:
+  color: "#4F46E5"
+  image: assets/branding/app_logo.png
+  android_12:
+    color: "#4F46E5"
+    image: assets/branding/app_logo.png
+    icon_background_color: "#4F46E5"
+  web: false
+  fullscreen: false
