@@ -99,7 +99,7 @@ def main(path: str) -> int:
         chunks[-1].append(line)
     for i, chunk in enumerate(chunks[:10]):
         title = f"{len(failures)} test failures ({i + 1}/{len(chunks)})"
-            print(f"::error title={title}::" + " | ".join(chunk))
+        print(f"::error title={title}::" + " | ".join(chunk))
     return 1
 
 
