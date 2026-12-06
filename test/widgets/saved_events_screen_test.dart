@@ -109,9 +109,12 @@ void main() {
           ChangeNotifierProvider<AuthProvider>.value(value: auth),
           Provider<BookmarkRepository?>.value(value: r),
           ChangeNotifierProvider(
-            create: (_) => BookmarkProvider(auth: auth, repository: r),
+            create: (_) =>
+                BookmarkProvider(auth: auth, repository: r, clock: () => now),
           ),
-          ChangeNotifierProvider(create: (_) => DiscoveryProvider(auth: auth)),
+          ChangeNotifierProvider(
+            create: (_) => DiscoveryProvider(auth: auth, clock: () => now),
+          ),
         ],
         child: MaterialApp.router(
           theme: AppTheme.light(),
