@@ -145,7 +145,11 @@ void main() {
       expect(rich('↑ 75%'), findsOneWidget);
       expect(rich('↑ 300%'), findsOneWidget);
       expect(
-        rich('vs ${AnalyticsLogic.versus(ReportPeriod.of(ReportRange.thisMonth, analyticsNow).previous)}'),
+        rich(
+          AnalyticsLogic.versus(
+            ReportPeriod.of(ReportRange.thisMonth, analyticsNow).previous,
+          ),
+        ),
         findsWidgets,
       );
       await scrollTo(tester, find.text('Events by Department'));
