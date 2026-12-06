@@ -60,7 +60,7 @@ void main() {
   test('defaults: financial, last month, PDF; load counts bookings', () async {
     final p = make()..load();
     expect(p.type, ExportType.financial);
-    expect(p.window.start, DateUtilsX.fromPkt(2026, 9, 1));
+    expect(p.window.start, shiftPkt(9, 1));
     expect(p.counting, isTrue);
     await _tick();
     expect(p.counting, isFalse);
@@ -73,8 +73,8 @@ void main() {
     final p = make()..load();
     await _tick();
     p.setRange(ExportRange.custom);
-    expect(p.from, DateUtilsX.fromPkt(2026, 9, 1));
-    expect(DateUtilsX.dayKey(p.to!), '20260930');
+    expect(p.from, shiftPkt(9, 1));
+    expect(DateUtilsX.dayKey(p.to!), shiftDayKey(9, 30));
     p.setCustom(from: pkt(10, 1), to: pkt(10, 25));
     await _tick();
     expect(p.count, 5);

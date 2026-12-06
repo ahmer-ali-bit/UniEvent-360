@@ -1,5 +1,6 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:unievent_360/core/constants/firestore_paths.dart';
 import 'package:unievent_360/data/repositories/analytics_repository.dart';
 import 'package:unievent_360/features/analytics/logic/analytics_logic.dart';
@@ -101,13 +102,10 @@ void main() {
     test('last 6 months by month: every metric per bucket', () async {
       final w = AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow);
       final r = await repo.report(w, Granularity.monthly);
+      final b = DateTime.utc(2026, 5, 25).add(monthShift);
       expect(r.buckets.map((b) => b.label), [
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
+        for (var k = 0; k < 6; k++)
+          DateFormat('MMM').format(DateTime.utc(b.year, b.month + k)),
       ]);
       expect(r.events.map((e) => e.count), [0, 0, 0, 0, 1, 4]);
       expect(r.newUsers, [0, 2, 0, 1, 1, 3]);

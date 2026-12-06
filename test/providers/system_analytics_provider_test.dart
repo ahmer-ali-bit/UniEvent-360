@@ -146,8 +146,8 @@ void main() {
     expect(p.levels, isNotNull);
     await p.setRange(
       ReportRange.custom,
-      from: DateTime(2026, 9),
-      to: DateTime(2026, 9, 30),
+      from: shiftPkt(9, 1),
+      to: shiftPkt(9, 30),
     );
     expect(p.period.range, ReportRange.custom);
     expect(p.overview!.revenue.total, 600);

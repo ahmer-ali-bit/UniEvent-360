@@ -2,6 +2,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/constants/firestore_paths.dart';
+import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/data/models/venue_slot.dart';
 import 'package:unievent_360/data/repositories/event_repository.dart';
 import 'package:unievent_360/data/repositories/lifecycle_repository.dart';
@@ -14,6 +15,7 @@ import 'package:unievent_360/providers/event_lifecycle_provider.dart';
 import 'package:unievent_360/providers/postpone_provider.dart';
 
 import '../helpers/approval_fakes.dart';
+import '../helpers/test_clock.dart';
 import '../helpers/discovery_fakes.dart';
 import '../helpers/lifecycle_fakes.dart';
 import '../helpers/notification_fakes.dart';
@@ -78,7 +80,7 @@ void main() {
     test('new date + reason → free slot → request sent', () async {
       final p = make();
       await p.load();
-      p.setDay(DateTime(2026, 11, 7));
+      p.setDay(DateUtilsX.toPkt(nov(7)));
       expect((p.touched, p.changed), (true, true));
       expect(p.clash, ClashStatus.checking);
       await idle();
@@ -94,9 +96,9 @@ void main() {
     });
 
     test('a booked venue slot blocks the submit', () async {
-      await db.doc(FirestorePaths.venueSchedule('v1', '20261107')).set({
+      await db.doc(FirestorePaths.venueSchedule('v1', shiftDayKey(11, 7))).set({
         'venueId': 'v1',
-        'dayKey': '20261107',
+        'dayKey': shiftDayKey(11, 7),
         'slots': [
           VenueSlot(
             eventId: 'other',
@@ -109,7 +111,7 @@ void main() {
       final p = make();
       await p.load();
       p
-        ..setDay(DateTime(2026, 11, 7))
+        ..setDay(DateUtilsX.toPkt(nov(7)))
         ..setReason('Heavy rain is expected');
       await idle();
       expect(p.clash, ClashStatus.clash);
@@ -129,7 +131,7 @@ void main() {
       expect(p.capacityError, contains('holds 100'));
       p
         ..setVenue('v5')
-        ..setDay(DateTime(2026, 11, 2));
+        ..setDay(DateUtilsX.toPkt(nov(2)));
       expect(p.capacityError, isNull);
       expect(p.scheduleError, isNotNull);
       expect(p.clash, ClashStatus.idle);

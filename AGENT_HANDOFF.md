@@ -378,6 +378,49 @@ Run them whenever `firestore.rules` changes. Add tests to `rules.test.mjs` for n
 
 ---
 
+## 9b. SANDBOX LIMITATION + CI (added 6 Dec 2026, IMPORTANT)
+
+The Arena sandbox can ONLY reach `github.com`, `api.github.com`, `codeload.github.com`,
+`registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`.
+**`storage.googleapis.com` / `pub.dev` / `dl.google.com` are blocked**, so the Flutter SDK
+can NOT be downloaded and `flutter pub get` / `flutter analyze` / `flutter test` can NOT run
+inside the sandbox. Do not waste a turn retrying (openssl SSL_ERROR_SYSCALL / EOF).
+
+**Verification therefore happens in GitHub Actions:**
+
+- `.github/workflows/flutter-ci.yml` — on every push: Flutter 3.44.0, copies
+  `tool/ci/firebase_options.placeholder.dart` → `lib/firebase_options.dart`, runs
+  `flutter analyze` and `flutter test --concurrency=1 --reporter json`.
+- `tool/ci/summarize_tests.py` turns the JSON report into check-run **annotations**
+  (`::error title=FAILED <test>`) because the raw job log is NOT downloadable from the sandbox.
+- Read results with:
+  ```bash
+  gh api "repos/ahmer-ali-bit/UniEvent-360/actions/runs?per_page=1" --jq '.workflow_runs[]|"\(.id) \(.status) \(.conclusion//"")"'
+  suite=$(gh api repos/ahmer-ali-bit/UniEvent-360/actions/runs/<RUN_ID> --jq .check_suite_id)
+  cr=$(gh api repos/ahmer-ali-bit/UniEvent-360/check-suites/$suite/check-runs --jq '.check_runs[0].id')
+  gh api repos/ahmer-ali-bit/UniEvent-360/check-runs/$cr/annotations --jq '.[]|"\(.title) :: \(.message)"'
+  ```
+- Analyzer errors are annotated too (same trick), so "analyze is clean" is verifiable.
+- Keep it green: never push without a green run.
+
+### Fixture clock (test/helpers/test_clock.dart)
+
+The old suite hard-coded October/November **2026** dates. Once the real clock passed them,
+~23 tests failed for no code reason (upcoming events became past, day keys/month rollups
+moved). Fix: every dated fixture now adds `monthShift`, a whole number of **calendar months**
+from the 1st of a 31-day month to the 1st of another 31-day month, so day-of-month, month
+distance and weekdays all stay as written while the scenario stays ahead of the real clock.
+
+Helpers: `shiftPkt(month, day, [hour])`, `shiftDayKey(month, day)`, `shiftMonthKey(month)`,
+`shiftedMonthAgo(n)`, `shiftedNow`. Use them for **any** new date key / expected file name in
+tests instead of literals. Widget tests whose screens call `DateTime.now()` directly must seed
+`DateTime.now()`-relative data (see `test/widgets/approval_screens_test.dart`).
+
+Status of that migration: analyze clean; the suite went 23 → **10 failing** and the rest is
+being finished (see Section 12).
+
+---
+
 ## 10. GitHub workflow (agent ↔ user)
 
 - **Read:** clone the public repo (Section 9). Always `git pull` before you start new work.
@@ -448,12 +491,30 @@ Run them whenever `firestore.rules` changes. Add tests to `rules.test.mjs` for n
 
 ## 12. WHERE WE LEFT OFF (continue from here)
 
-1. **Ask for the results** of the 4 restore steps above (Section 11) and help fix any error, step by step.
-2. When the app runs again on the Mac → **continue the QA walkthrough** (Section 13).
-3. Then fix **QA-B1** and any bugs found in QA.
-4. Then the remaining QA flows (student, volunteer, uniorg, vol1, ...).
+As of 6 Dec 2026 (this chat):
 
----
+1. **Repo/sandbox**
+   - Branch `arena/d3f2e6e0-unievent-360` → PR **#3** → `main`.
+   - `AGENT_HANDOFF.md` is committed at the repo root (keep updating it).
+   - CI added and working (Section 9b). `flutter analyze` = **clean**.
+2. **Time-dependent test suite (in progress)**
+   - Root cause found + documented (Section 9b). 23 → 10 failing tests.
+   - Still failing (all fixture/expected-key mismatches, NOT app bugs):
+     analytics + report *widget* tests (screens use `DateTime.now()` while fixtures are
+     shifted), PostponeProvider clash tests, ReportsProvider range reload, report buckets
+     labels, audit custom-range test.
+   - Next action: make those widget/provider tests seed `DateTime.now()`-relative data
+     (or inject a clock where the provider already supports it), then get a **green run** and
+     merge PR #3.
+3. **Then (unchanged from before)**
+   - Ask the user for the results of the 4 restore steps (Section 11) and fix errors.
+   - Continue the QA walkthrough (Section 13) and fix **QA-B1** (System Analytics overview).
+   - `hosting/auth/action.html` note still applies (never commit a real apiKey).
+
+### Sandbox facts worth remembering
+- Swap file: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
+- `gh` works (logged in as `ahmer-ali-bit`); `git push` to the Arena branch works.
+- Node/npm and `python3` are available; `pip` cannot install Flutter/Dart.
 
 ## 13. QA walkthrough status
 
