@@ -105,7 +105,9 @@ void main() {
       await pumpEventQueue();
       expect(await b.toggle(e1), isTrue); // ignored → still saved
       expect(repo.removes, 0);
-      now = now.add(const Duration(milliseconds: 600));
+      // The debounce measures REAL elapsed time (not the injected clock), so
+      // the test waits it out instead of moving `now`.
+      await Future<void>.delayed(const Duration(milliseconds: 550));
       expect(await b.toggle(e1), isFalse);
       await pumpEventQueue();
       expect(repo.removes, 1);
