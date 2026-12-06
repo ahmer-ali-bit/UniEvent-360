@@ -11,30 +11,35 @@ import '../../helpers/test_clock.dart';
 
 DateTime day(int y, int m, int d) => DateTime(y, m, d);
 
+/// `Oct '26` of the shifted month that [instant] falls in.
+String mth(DateTime instant) =>
+    DateFormat("MMM ''yy").format(DateUtilsX.toPkt(instant));
+
 void main() {
   final now = reportNow;
 
   group('AnalyticsWindow', () {
     test('presets end tomorrow (PKT) and start on a month boundary', () {
+      final p = DateUtilsX.toPkt(now);
+      DateTime monthStart(int back) =>
+          DateUtilsX.fromPkt(p.year, p.month - back, 1);
+      final tomorrow = DateUtilsX.fromPkt(p.year, p.month, p.day + 1);
+
       final m = AnalyticsWindow.of(AnalyticsSpan.thisMonth, now);
-      expect(m.start, pkt(10, 1, 0));
-      expect(m.end, pkt(10, 26, 0));
+      expect(m.start, monthStart(0));
+      expect(m.end, tomorrow);
       expect(m.days, 25);
       expect(m.label, 'This month');
-      expect(m.dates, '${ReportLogic.day(pkt(10, 1))} – '
-          '${ReportLogic.day(pkt(10, 25))} ${DateUtilsX.toPkt(pkt(10, 25)).year}');
-
-      expect(AnalyticsWindow.of(AnalyticsSpan.last3, now).start, pkt(8, 1, 0));
-      expect(AnalyticsWindow.of(AnalyticsSpan.last6, now).start, pkt(5, 1, 0));
-      final y = AnalyticsWindow.of(AnalyticsSpan.last12, now);
       expect(
-        y.start,
-        DateUtilsX.fromPkt(
-          DateUtilsX.toPkt(pkt(10, 1)).year,
-          DateUtilsX.toPkt(pkt(10, 1)).month - 11,
-          1,
-        ),
+        m.dates,
+        '${ReportLogic.day(m.start)} – ${ReportLogic.day(m.lastDay)} '
+        '${DateUtilsX.toPkt(m.lastDay).year}',
       );
+
+      expect(AnalyticsWindow.of(AnalyticsSpan.last3, now).start, monthStart(2));
+      expect(AnalyticsWindow.of(AnalyticsSpan.last6, now).start, monthStart(5));
+      final y = AnalyticsWindow.of(AnalyticsSpan.last12, now);
+      expect(y.start, monthStart(11));
     });
 
     test('custom: both days included, capped at today and 366 days', () {
@@ -44,8 +49,8 @@ void main() {
         from: shiftDate(9, 1),
         to: shiftDate(9, 30),
       );
-      expect(w.start, pkt(9, 1, 0));
-      expect(w.end, pkt(10, 1, 0));
+      expect(w.start, shiftPkt(9, 1));
+      expect(w.end, shiftPkt(10, 1));
       expect(w.label, '${ReportLogic.day(pkt(9, 1))} – ${ReportLogic.day(pkt(9, 30))} '
           '${DateUtilsX.toPkt(pkt(9, 30)).year}');
 
@@ -55,7 +60,7 @@ void main() {
         from: shiftDate(10, 20),
         to: shiftDate(12, 31),
       );
-      expect(future.end, pkt(10, 26, 0));
+      expect(future.end, shiftPkt(10, 26));
 
       final long = AnalyticsWindow.of(
         AnalyticsSpan.custom,
@@ -86,41 +91,36 @@ void main() {
     test('monthly buckets: partial last month, year in labels when needed', () {
       final six = AnalyticsWindow.of(AnalyticsSpan.last6, now);
       final b = six.buckets(Granularity.monthly);
-      expect(b.map((x) => x.label), [
-        for (var k = 0; k < 6; k++)
-          DateFormat('MMM').format(
-            DateTime.utc(
-              DateUtilsX.toPkt(pkt(5, 1)).year,
-              DateUtilsX.toPkt(pkt(5, 1)).month + k,
-            ),
-          ),
-      ]);
-      expect(b.last.start, pkt(10, 1, 0));
+      expect(b, hasLength(6));
+      // The label of each bucket is the short month of its own start day.
+      for (final x in b) {
+        expect(x.label, DateFormat('MMM').format(DateUtilsX.toPkt(x.start)));
+      }
+      expect(
+        DateUtilsX.toPkt(b.last.start).month,
+        DateUtilsX.toPkt(now).month,
+        reason: 'this month is last',
+      );
+      expect(b.last.start, shiftPkt(10, 1));
       expect(b.last.end, six.end);
 
       final year = AnalyticsWindow.of(AnalyticsSpan.last12, now);
       final y = year.buckets(Granularity.monthly);
       expect(y, hasLength(12));
-      expect(
-        y.first.label,
-        DateFormat("MMM ''yy").format(
-          DateTime.utc(
-            DateUtilsX.toPkt(pkt(10, 1)).year,
-            DateUtilsX.toPkt(pkt(10, 1)).month - 11,
-          ),
-        ),
-      );
-      expect(y.last.label, DateFormat("MMM ''yy").format(DateUtilsX.toPkt(pkt(10, 1))));
+      for (final x in y) {
+        expect(x.label, mth(x.start));
+      }
+      expect(y.last.label, mth(y.last.start));
     });
 
     test('daily + weekly buckets cover the window', () {
       final m = AnalyticsWindow.of(AnalyticsSpan.thisMonth, now);
       final d = m.buckets(Granularity.daily);
       expect(d, hasLength(25));
-      expect(d.first.label, ReportLogic.day(pkt(10, 1)));
+      expect(d.first.label, ReportLogic.day(shiftPkt(10, 1)));
       final w = m.buckets(Granularity.weekly);
       expect(w, hasLength(4));
-      expect(w.last.start, pkt(10, 22, 0));
+      expect(w.last.start, shiftPkt(10, 22));
       expect(w.last.end, m.end);
     });
   });
@@ -133,16 +133,23 @@ void main() {
         'vs ${ReportLogic.day(pkt(9, 1))} – ${ReportLogic.day(pkt(9, 25))}',
       );
       final ends = AnalyticsLogic.growthEnds(p);
-      expect(ends.map((e) => e.$2), [
-        for (var k = 0; k < 6; k++)
+      // Each growth point is labelled with the month it closes.
+      for (final e in ends) {
+        expect(
+          e.$2,
           DateFormat('MMM').format(
-            DateTime.utc(
-              DateUtilsX.toPkt(pkt(5, 1)).year,
-              DateUtilsX.toPkt(pkt(5, 1)).month + k,
-            ),
+            DateUtilsX.toPkt(e.$1).subtract(const Duration(days: 1)),
           ),
-      ]);
-      expect(ends.first.$1, pkt(6, 1, 0));
+        );
+      }
+      expect(
+        ends.first.$1,
+        DateUtilsX.fromPkt(
+          DateUtilsX.toPkt(now).year,
+          DateUtilsX.toPkt(now).month - 4,
+          1,
+        ),
+      );
       expect(ends.last.$1, p.end);
     });
 

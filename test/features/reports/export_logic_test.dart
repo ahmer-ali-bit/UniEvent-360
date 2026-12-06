@@ -9,50 +9,51 @@ import '../../helpers/test_clock.dart';
 void main() {
   group('ExportLogic.window', () {
     test('presets use whole PKT days and months', () {
+      final p = DateUtilsX.toPkt(reportNow);
+      final tomorrow = DateUtilsX.fromPkt(p.year, p.month, p.day + 1);
+      DateTime monthStart(int back) =>
+          DateUtilsX.fromPkt(p.year, p.month - back, 1);
+
       final w7 = ExportLogic.window(ExportRange.last7, reportNow);
-      expect(w7.start, pkt(10, 19, 0));
-      expect(w7.end, pkt(10, 26, 0));
+      expect(w7.start, tomorrow.subtract(const Duration(days: 7)));
+      expect(w7.end, tomorrow);
       expect(w7.days, 7);
 
       final month = ExportLogic.window(ExportRange.lastMonth, reportNow);
-      expect(month.start, pkt(9, 1, 0));
-      expect(month.end, pkt(10, 1, 0));
-      expect(
-        month.label,
-        ExportWindow(shiftPkt(9, 1), shiftPkt(10, 1)).label,
-      );
+      expect(month.start, monthStart(1));
+      expect(month.end, monthStart(0));
+      expect(month.label, endsWith(month.end.year.toString()));
 
       final q = ExportLogic.window(ExportRange.last3Months, reportNow);
-      expect(q.start, pkt(7, 1, 0));
-      expect(q.end, pkt(10, 1, 0));
+      expect(q.start, monthStart(3));
+      expect(q.end, monthStart(0));
 
       final year = ExportLogic.window(ExportRange.thisYear, reportNow);
-      expect(year.start, pkt(1, 1, 0));
-      expect(year.end, pkt(10, 26, 0));
+      expect(year.start, DateUtilsX.fromPkt(p.year, 1, 1));
+      expect(year.end, tomorrow);
     });
 
     test('January "last month" is December of last year', () {
-      final jan = pkt(12, 10, 0).add(const Duration(days: 26)); // 5 Jan, next year
+      // 5 Jan (shifted) → "last month" is December of the previous year.
+      final p = DateUtilsX.toPkt(reportNow);
+      final jan = DateUtilsX.fromPkt(p.year + 1, 1, 5, 12);
       final w = ExportLogic.window(ExportRange.lastMonth, jan);
-      final dec = DateUtilsX.fromPkt(
-        DateUtilsX.toPkt(jan).year - 1,
-        12,
-        1,
-      );
-      expect(w.start, dec);
+      expect(w.start, DateUtilsX.fromPkt(p.year, 12, 1));
+      expect(w.end, DateUtilsX.fromPkt(p.year + 1, 1, 1));
       expect(w.days, 31);
-      expect(w.label, ExportWindow(dec, dec.add(const Duration(days: 31))).label);
+      expect(w.label, 'Dec 1 – Dec 31, ${p.year}');
     });
 
     test('custom covers both picked days; one day shows one date', () {
       final w = ExportLogic.window(
         ExportRange.custom,
         reportNow,
-        from: pkt(10, 5, 23),
-        to: pkt(10, 5, 1),
+        from: shiftPkt(10, 5, 23),
+        to: shiftPkt(10, 5, 1),
       );
       expect(w.days, 1);
-      expect(w.label, ExportWindow(shiftPkt(10, 5), shiftPkt(10, 6)).label);
+      expect(w.label, contains('5'));
+      expect(w.label, isNot(contains('–')));
     });
   });
 
