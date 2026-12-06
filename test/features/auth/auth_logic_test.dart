@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unievent_360/core/constants/enums.dart';
+import 'package:unievent_360/core/errors/app_exception.dart';
 import 'package:unievent_360/core/utils/roll_number_parser.dart';
 import 'package:unievent_360/data/models/user_model.dart';
+import 'package:unievent_360/features/auth/logic/auth_error_text.dart';
 import 'package:unievent_360/features/auth/logic/auth_status_resolver.dart';
 import 'package:unievent_360/features/auth/logic/auth_validators.dart';
 import 'package:unievent_360/features/auth/logic/login_attempt_limiter.dart';
@@ -251,6 +253,48 @@ void main() {
         ..reset();
       expect(l.failures, 0);
       expect(l.isLocked, isFalse);
+    });
+  });
+
+  group('authErrorText / isCredentialError', () {
+    test('Firebase not configured gets its own sentence', () {
+      expect(
+        authErrorText(StateError('Firebase not initialised')),
+        'Sign-in is not available in this build (Firebase not set up).',
+      );
+    });
+
+    test('a mapped exception keeps its friendly message', () {
+      expect(
+        authErrorText(
+          const AppException('validation', 'Enter a valid email address.'),
+        ),
+        'Enter a valid email address.',
+      );
+      // Any other error still produces a non-empty sentence for the toast.
+      expect(authErrorText(Exception('boom')), isNotEmpty);
+    });
+
+    test('only wrong-password style errors count towards the cooldown', () {
+      for (final code in [
+        'wrong-password',
+        'invalid-credential',
+        'INVALID_LOGIN_CREDENTIALS',
+        'user-not-found',
+      ]) {
+        expect(
+          isCredentialError(AppException(code, 'nope')),
+          isTrue,
+          reason: '$code counts',
+        );
+      }
+      for (final e in [
+        AppException.network(),
+        const AppException('too-many-requests', 'Slow down'),
+        Exception('boom'),
+      ]) {
+        expect(isCredentialError(e), isFalse);
+      }
     });
   });
 }
