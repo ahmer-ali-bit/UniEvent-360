@@ -574,35 +574,42 @@ After the Mac reset the data is still in Firebase (cloud), so the accounts still
   walk-in, volunteers/gates, reports/exports, postpone/cancel/refund), admin/SA extras (venues, users, audit,
   settings, analytics), web layouts for every role, and responsiveness/overflow checks.
 
-**QA-B1:** System Analytics (SA, Chrome web, `/system/analytics`, "This Month") → the Overview tab shows "Something went
-wrong" (the generic `ErrorState` title) + Retry. An earlier fix did not solve it. Likely cause: real Firestore
-permissions/aggregates (the #11 side effect, where
-whole-collection bookings/scans queries are denied for the SA) or a missing index. Files: `system_analytics_repository.dart`,
-`system_analytics_provider.dart`, `system_analytics_logic.dart`. The user said to fix it later ("bad mein fix krein ge"). Ask
-him for the browser console error (Chrome DevTools) when fixing.
+**QA-B1 — FIXED (6 Dec 2026).** System Analytics used to show a blank
+"Something went wrong" page when ANY one of its 7 overview queries failed, so the cause was invisible.
+Now `SystemAnalyticsProvider.load()` runs each block on its own (KPIs, Months, Active users,
+Departments, Categories, Top performers, Firebase usage) and:
+- the blocks that work still render (no more blank page),
+- a warning banner at the top lists every failed block as `Name · <error code> — message`,
+- the console logs `System Analytics "<block>" failed: <code> — <message>` (tag `M31`),
+- only when *every* block fails does the full-page error state appear.
+Tests: `test/providers/system_analytics_provider_test.dart` (5 new cases incl. retry clearing the banner)
+and `test/widgets/system_analytics_screen_test.dart` ("a failing block tells which query failed").
+**When the user next opens `/system/analytics`, the banner itself will name the failing query** — read it,
+then either add the missing index to `firestore.indexes.json` or adjust the rule.
 
 ---
 
 ## 14. Pending list (tell him all of this when he asks "kya baaki hai")
 
-1. QA walkthrough (Section 13) + **QA-B1** fix.
+1. QA walkthrough (Section 13). **QA-B1 code fix is done** — the page now names the failing query;
+   read that banner on the Mac and act on it (index or rule).
 2. Firebase Support ticket for the email-link empty apiKey (user action; guidance was given; the form needs his Google login).
 3. **FINAL Reply 3/3 (only when he asks):** Android release keystore + `key.properties`, SHA-1/SHA-256 into Firebase,
    release APK/AAB build, web build + `firebase deploy --only hosting` (the web app), iPhone signing (re-select Team in Xcode),
    and viva preparation.
 4. Re-layout checklist (postponed by the user).
-5. Small polish items:
-   - gallery viewer
-   - BookingSteps indicator
-   - search badge
-   - chart axes
-   - Dismissible debounce
-   - edit-inventory form reset
-   - SavedLogic for non-IUB
-   - remove unused `flutter_timezone`
-   - test hit-test warnings
-   - M32 unit suffix
-   - "Ticket(s)" wording
+5. Small polish items — **status (6 Dec 2026):**
+   - ✅ gallery viewer (already complete: swipe, pinch/double-tap zoom, thumbnails, share, web ← → Esc)
+   - ✅ BookingSteps indicator (already complete: 3 animated steps with connectors)
+   - ✅ search badge (already complete: `SearchFilterState.activeCount`)
+   - ✅ chart axes (already complete: f-labels, compact ticks, grid)
+   - ✅ Dismissible debounce (saved events: `_removing` set, no double delete)
+   - ✅ remove unused `flutter_timezone` (dropped from `pubspec.yaml` + `pubspec.lock`)
+   - ✅ M32 unit suffix (already complete: `SettingField.format` → `20,000 seats`)
+   - ✅ "Ticket(s)" wording (`Formatters.ticketCount` → `1 Ticket` / `3 Tickets`)
+   - ✅ test hit-test warnings (CI is clean: no warnings in the suite)
+   - ⏳ **edit-inventory form reset** and **SavedLogic for non-IUB** — meaning is unclear from the old
+     notes; ask the user to show the exact screen/behaviour before changing anything.
 
 ---
 
