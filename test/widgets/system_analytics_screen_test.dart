@@ -9,6 +9,7 @@ import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/router/route_names.dart';
 import 'package:unievent_360/core/theme/app_theme.dart';
 import 'package:unievent_360/core/theme/theme_provider.dart';
+import 'package:unievent_360/data/models/system_analytics_models.dart';
 import 'package:unievent_360/data/repositories/admin_user_repository.dart';
 import 'package:unievent_360/data/repositories/analytics_repository.dart';
 import 'package:unievent_360/data/repositories/stats_repository.dart';
@@ -33,7 +34,7 @@ class _Online extends ConnectivityService {
 
 /// Quota fails the way a denied read / missing index does in production.
 class _DeniedQuota extends SystemAnalyticsRepository {
-  _DeniedQuota(super.firestore, {super.clock});
+  _DeniedQuota({super.firestore, super.clock});
 
   @override
   Future<QuotaSnapshot> quota({bool force = false}) => Future.error(
@@ -109,7 +110,7 @@ void main() {
             value: !firebase
                 ? null
                 : brokenQuota
-                ? _DeniedQuota(store, clock: () => systemNow)
+                ? _DeniedQuota(firestore: store, clock: () => systemNow)
                 : systemRepo(store),
           ),
           Provider<AnalyticsRepository?>.value(
