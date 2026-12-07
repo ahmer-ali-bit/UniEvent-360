@@ -22,7 +22,6 @@ import 'package:unievent_360/providers/auth_provider.dart';
 import '../helpers/approval_fakes.dart';
 import '../helpers/lifecycle_fakes.dart';
 import '../helpers/notification_fakes.dart';
-import '../helpers/tap_safely.dart';
 
 /// M22 — Postpone / Cancel request screens + Manage event on Event Status.
 void main() {
@@ -175,7 +174,12 @@ void main() {
 
   Future<void> tapText(WidgetTester tester, String text) async {
     await reveal(tester, text);
-    await tapTextSafely(tester, text);
+    final f = find.text(text).last;
+    await tester.ensureVisible(f);
+    await settle(tester, 4);
+    // The label's centre can sit under the sheet/row decoration it belongs
+    // to; the tap still lands on the intended control, so keep it quiet.
+    await tester.tap(f, warnIfMissed: false);
     await settle(tester, 4);
   }
 
