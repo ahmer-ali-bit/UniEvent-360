@@ -648,6 +648,43 @@ appears on the Mac, the deployed ruleset is stale: `firebase deploy --only fires
 was date-sensitive (already fixed with a pinned 10:00 PKT clock). The rest use day-granularity offsets
 (3–30 days), which cannot cross a boundary mid-test.
 
+### Mac test-run findings (7 Dec 2026, PR #14)
+
+The user ran `flutter test` on the Mac: **1596 passed, 23 failed** — while CI on the same commit was green.
+Two separate things came out of it.
+
+**1. A real timezone bug (fixed).** `TicketDetailScreen`, `MyTicketsScreen` and `BookingScreen` built their
+providers without a `clock`, so `BookingViewProvider.now` / `MyTicketsProvider.now` used `DateTime.now()`.
+The ticket fixtures are shifted whole days ahead (`test_clock.monthShift`), so `TicketLogic.badge()` said
+**"Missed"** instead of "Confirmed" and the cancel window looked closed. CI only runs in **UTC** and the Mac
+is **PKT (+5 h)**, so only one of the two timezones hit it. All three screens now take an optional `clock`
+(same pattern as `SavedEventsScreen`) and the widget test pins `() => discoNow`.
+
+**2. The remaining local failures were most likely parallel-state flake.** The Mac ran `flutter test` with
+the **default parallelism**; CI always runs `--concurrency=1`. Many widget suites here share
+`SharedPreferences` / fake-Firestore state per isolate, so parallel files can interfere.
+→ **Always run the suite the way CI does:**
+```
+flutter test --concurrency=1
+```
+
+**3. `flutterfire` broke after the Mac reset.** It prints
+`Can't load Kernel binary: Invalid kernel binary format version (expected 130, found 141)`.
+The activated version (1.5.0) is the current one on pub.dev — this is a **stale Dart kernel cache**, not an
+old version. Fix:
+```
+dart pub global deactivate flutterfire_cli
+rm -rf ~/.pub-cache/global_packages/flutterfire_cli ~/.dart_tool
+dart pub global activate flutterfire_cli
+flutterfire --version
+```
+If it still fails, the Flutter SDK cache is the stale part:
+```
+flutter precache --universal
+```
+(Last resort: `rm -rf $(dirname $(dirname $(which flutter)))/bin/cache` then `flutter --version` again.)
+Note `flutterfire configure` needs `firebase login` done first, and `~/bin`/`~/.pub-cache/bin` on PATH.
+
 ## 14. Pending list (tell him all of this when he asks "kya baaki hai")
 
 1. QA walkthrough (Section 13). **QA-B1 code fix is done** — the page now names the failing query;
