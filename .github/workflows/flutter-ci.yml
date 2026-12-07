@@ -81,3 +81,33 @@ jobs:
             /tmp/web.log
           if-no-files-found: ignore
           retention-days: 3
+
+  # Firestore rules are the ONLY security layer in this project (no server code),
+  # and they are 125 KB with 134 functions. They used to be tested only by hand
+  # in the emulator, which meant they were effectively never tested. This job
+  # runs tool/rules_test on every push: the emulator needs Node + Java, both of
+  # which are on the runner.
+  rules-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install
+        working-directory: tool/rules_test
+        run: npm install --no-audit --no-fund
+
+      # firebase emulators:exec runs rules.test.mjs against the emulator and
+      # exits non-zero when a rule assertion fails.
+      - name: Run rules tests
+        working-directory: tool/rules_test
+        run: npm test
