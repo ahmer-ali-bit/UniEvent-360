@@ -96,6 +96,7 @@ const as = (uid, token) => env.authenticatedContext(uid, token).firestore();
 const guest = env.unauthenticatedContext().firestore();
 let pass = 0;
 let fail = 0;
+const failures = [];
 async function t(name, fn) {
   try {
     await fn();
@@ -103,7 +104,9 @@ async function t(name, fn) {
     console.log('  ok  ', name);
   } catch (e) {
     fail++;
-    console.log('  FAIL', name, '→', e.message);
+    const line = `${name} → ${e.message.split('\n')[0]}`;
+    failures.push(line);
+    console.log('  FAIL', line);
   }
 }
 const ok = (name, fn) => t(name, () => assertSucceeds(fn()));
@@ -388,4 +391,13 @@ await no('a stale window cannot be continued at +1', () =>
 
 console.log(`\n${pass} passed, ${fail} failed`);
 await env.cleanup();
+// GitHub Actions renders these as annotations on the check run. Without them a
+// failing rules test is just "exit code 1" with no detail (the raw log blob is
+// not always reachable from a restricted token).
+if (fail && process.env.GITHUB_ACTIONS) {
+  for (const line of failures) {
+    const msg = line.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.log(`::error title=rules test::${msg}`);
+  }
+}
 process.exit(fail ? 1 : 0);
