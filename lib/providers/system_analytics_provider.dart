@@ -158,20 +158,33 @@ class SystemAnalyticsProvider extends ChangeNotifier {
       return;
     }
     final period = _period;
+    // Each block carries the Firestore work it does, so a failure log can
+    // name the exact query (a missing index and a rules rejection look the
+    // same in the UI otherwise).
     final sections =
-        <(String, Future<Object> Function(), void Function(Object))>[
+        <
+          (
+            String,
+            String,
+            Future<Object> Function(),
+            void Function(Object)
+          )
+        >[
           (
             'KPIs',
+            'events (status, startAt) aggregates · bookings (organizerId, status, paymentMode)',
             () => analytics.overview(period, force: force),
             (v) => _overview = v as AnalyticsOverview,
           ),
           (
             'Months',
+            'stats (month) 12 months + daily docs · writes stats/monthly_*',
             () => repo.months(force: force),
             (v) => _months = (v as List).cast<MonthStats>(),
           ),
           (
             'Active users',
+            'users count(lastLoginAt >= now-24h)',
             () => users.countSignedInSince(
               now.subtract(const Duration(hours: 24)),
             ),
@@ -179,11 +192,13 @@ class SystemAnalyticsProvider extends ChangeNotifier {
           ),
           (
             'Departments',
+            'users count where departmentCode == each of 20',
             () => repo.departments(force: force),
             (v) => _departments = (v as Map).cast<String, int>(),
           ),
           (
             'Categories',
+            'events count (level, status, startAt, category) per category',
             () => Future.wait([
               for (final c in EventCategories.all)
                 analytics.heldCount(period.start, period.end, category: c.id),
@@ -195,16 +210,19 @@ class SystemAnalyticsProvider extends ChangeNotifier {
           ),
           (
             'Top performers',
+            'events (status, counters.bookings DESC) · eventStats · users · attendees',
             () => repo.top(viewer: _viewer, force: force),
             (v) => _top = v as TopPerformers,
           ),
           (
             'Firebase usage',
+            'counts: users/events/venues/auditLogs/supportChats/duties · '
+                'stats (date) 14 days · stats/global · sum(counters.scanned)',
             () => repo.quota(force: force),
             (v) => _quota = v as QuotaSnapshot,
           ),
         ];
-    for (final (label, run, apply) in sections) {
+    for (final (label, query, run, apply) in sections) {
       try {
         final value = await run();
         if (ticket != _ticket) return;
@@ -212,7 +230,7 @@ class SystemAnalyticsProvider extends ChangeNotifier {
         _notify();
       } catch (e, st) {
         if (ticket != _ticket) return;
-        _recordSectionError(label, e, st);
+        _recordSectionError(label, e, st, query);
       }
     }
     if (ticket != _ticket) return;
@@ -229,16 +247,24 @@ class SystemAnalyticsProvider extends ChangeNotifier {
 
   /// Remembers which block failed and why (shown in the UI + the console),
   /// so a red page tells us the exact query instead of a blank guess.
-  void _recordSectionError(String section, Object error, StackTrace stack) {
+  void _recordSectionError(
+    String section,
+    Object error,
+    StackTrace stack,
+    String query,
+  ) {
     final mapped = ErrorMapper.map(error, stack);
     _sectionErrors[section] = mapped;
     AppLogger.e(
-      'System Analytics "$section" failed: ${mapped.code} — ${mapped.message}',
+      'System Analytics "$section" failed: ${mapped.code} — ${mapped.message}\n'
+      '  query: $query\n'
+      '  fix: ${SystemLogic.failureHint(mapped.code)}',
       error: error,
       stackTrace: stack,
       tag: 'M31',
     );
   }
+
 
   Future<void> refresh() => load(force: true);
 

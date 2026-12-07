@@ -275,6 +275,23 @@ abstract final class SystemLogic {
       ],
   ]);
 
+  /// One sentence the Super Admin can act on, straight from the console
+  /// log: a missing index, a rules rejection and a quota problem otherwise
+  /// all look like "could not load".
+  static String failureHint(String code) => switch (code) {
+    'permission-denied' =>
+      'a Firestore RULE rejected this read — redeploy firestore.rules, '
+          'and check that this account is active and has the right role',
+    'failed-precondition' =>
+      'a COMPOSITE INDEX is missing — open the link in the browser console '
+          'and create it',
+    'unavailable' || 'network' =>
+      'the device could not reach Firestore — check the internet, then Retry',
+    'resource-exhausted' =>
+      'the free daily read quota is used up — try again tomorrow',
+    _ => 'see the browser console for the underlying Firestore error',
+  };
+
   static String fileName(DateTime at, String ext) =>
       'unievent-system-analytics-${DateUtilsX.dayKey(at)}.$ext';
 }
