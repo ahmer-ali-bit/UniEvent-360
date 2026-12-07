@@ -247,4 +247,26 @@ void main() {
       expect(MonthStats.fromMap(m.toMap()), m);
     });
   });
+
+  group('failureHint', () {
+    test('names the real cause for the codes we actually hit', () {
+      expect(SystemLogic.failureHint('permission-denied'), contains('RULE'));
+      expect(
+        SystemLogic.failureHint('failed-precondition'),
+        contains('INDEX'),
+      );
+      expect(SystemLogic.failureHint('unavailable'), contains('internet'));
+      expect(SystemLogic.failureHint('network'), contains('internet'));
+      expect(
+        SystemLogic.failureHint('resource-exhausted'),
+        contains('quota'),
+      );
+    });
+
+    test('anything else still points at the console', () {
+      for (final code in ['internal', 'unknown', 'deadline-exceeded']) {
+        expect(SystemLogic.failureHint(code), contains('console'));
+      }
+    });
+  });
 }
