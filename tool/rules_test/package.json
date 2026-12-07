@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "npx --no-install firebase emulators:exec --only firestore --project demo-unievent \"node rules.test.mjs\""
+    "test": "firebase emulators:exec --only firestore --project demo-unievent \"node rules.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",
-    "firebase": "^12.19.0"
+    "firebase": "^12.19.0",
+    "firebase-tools": "^14.0.0"
   }
 }
