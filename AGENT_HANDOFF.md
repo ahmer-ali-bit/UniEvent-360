@@ -626,6 +626,28 @@ widget test pins the screen **and** all three providers (Bookmark / Discovery / 
 **Lesson for the next session:** when a test fails only at certain hours, look for logic that mixes
 `DateTime.now()` with an injected clock — the bug is usually in the app, not the test.
 
+### Morning addendum (7 Dec 2026, PR #12)
+
+**QA-B1 diagnostic upgraded.** The banner already named the failing block; the console now also prints the
+Firestore work that block does and a one-line fix chosen from the error code:
+
+```
+System Analytics "Firebase usage" failed: permission-denied — Missing or insufficient permissions.
+  query: counts: users/events/venues/auditLogs/supportChats/duties · stats (date) 14 days · ...
+  fix: a Firestore RULE rejected this read — redeploy firestore.rules, and check the account is active
+```
+
+`SystemLogic.failureHint(code)` is pure and tested (`permission-denied` → rule, `failed-precondition` → index,
+`unavailable`/`network` → connection, `resource-exhausted` → quota).
+
+**Audit result — no code fix needed for QA-B1.** Every query the page runs is allowed for a Super Admin by
+`firestore.rules`, and every composite index it needs is in `firestore.indexes.json`. So if the banner still
+appears on the Mac, the deployed ruleset is stale: `firebase deploy --only firestore:rules,firestore:indexes`.
+
+**Flake sweep.** Checked all 13 widget test files that use the real clock: only `saved_events_screen_test`
+was date-sensitive (already fixed with a pinned 10:00 PKT clock). The rest use day-granularity offsets
+(3–30 days), which cannot cross a boundary mid-test.
+
 ## 14. Pending list (tell him all of this when he asks "kya baaki hai")
 
 1. QA walkthrough (Section 13). **QA-B1 code fix is done** — the page now names the failing query;
