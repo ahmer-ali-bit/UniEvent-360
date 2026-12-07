@@ -40,7 +40,9 @@ def read_firebase_config():
     text = OPTIONS_FILE.read_text(encoding="utf-8")
     web = re.search(r"FirebaseOptions\s+web\s*=\s*FirebaseOptions\((.*?)\);", text, re.S)
     block = web.group(1) if web else text
-    key = re.search(r"apiKey:\s*'([^']+)'", block) or re.search(r"apiKey:\s*'([^']+)'", text)
+    key = re.search(r"apiKey:\s*['\"]([^'\"]+)['\"]", block) or re.search(
+        r"apiKey:\s*['\"]([^'\"]+)['\"]", text
+    )
     project = re.search(r"projectId:\s*'([^']+)'", text)
     if not key or not project:
         sys.exit("✗ Could not read apiKey / projectId from firebase_options.dart.")

@@ -53,7 +53,11 @@ def web_api_key():
     # Prefer the WEB config (browser keys work from a web page).
     m = re.search(r"FirebaseOptions\s+web\s*=\s*FirebaseOptions\((.*?)\);", src, re.S)
     block = m.group(1) if m else ""
-    k = re.search(r"apiKey:\s*'([^']+)'", block)
+    # flutterfire writes single quotes today, but accept both so a future
+    # formatting change in the generator cannot break this script.
+    k = re.search(r"apiKey:\s*['\"]([^'\"]+)['\"]", block) or re.search(
+        r"apiKey:\s*['\"]([^'\"]+)['\"]", src
+    )
     if not k:
         fail("No web apiKey found in lib/firebase_options.dart (web app missing). Send me this message.")
     return k.group(1)
