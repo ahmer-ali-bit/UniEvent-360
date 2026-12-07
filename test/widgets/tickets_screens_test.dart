@@ -72,12 +72,16 @@ void main() {
       routes: [
         GoRoute(
           path: RouteNames.studentTickets,
-          builder: (_, _) => const MyTicketsScreen(),
+          // Pinned clock: the fixtures sit whole days ahead of the real clock,
+          // so a real-clock badge would say "Missed" on an "Upcoming" ticket.
+          builder: (_, _) => MyTicketsScreen(clock: () => discoNow),
         ),
         GoRoute(
           path: RouteNames.ticketPattern,
-          builder: (_, s) =>
-              TicketDetailScreen(ticketId: s.pathParameters['ticketId'] ?? ''),
+          builder: (_, s) => TicketDetailScreen(
+            ticketId: s.pathParameters['ticketId'] ?? '',
+            clock: () => discoNow,
+          ),
         ),
         GoRoute(
           path: RouteNames.studentExplore,
