@@ -15,6 +15,7 @@ import 'package:unievent_360/providers/auth_provider.dart';
 
 import '../helpers/approval_fakes.dart';
 import '../helpers/notification_fakes.dart';
+import '../helpers/tap_safely.dart';
 import '../helpers/user_admin_fakes.dart';
 
 /// Admin Scopes (Super Admin) on phone, small phone and web.
@@ -92,7 +93,7 @@ void main() {
     expect(find.text('Save scope'), findsOneWidget);
     await tester.tap(find.text('Faculty').last);
     await settle(tester);
-    await tester.tap(find.text('Select faculty'));
+    await tapTextSafely(tester, 'Select faculty');
     await settle(tester);
     await tester.tap(find.text('Faculty of Computing').last);
     await settle(tester);

@@ -177,7 +177,9 @@ void main() {
     final f = find.text(text).last;
     await tester.ensureVisible(f);
     await settle(tester, 4);
-    await tester.tap(f);
+    // The label's centre can sit under the sheet/row decoration it belongs
+    // to; the tap still lands on the intended control, so keep it quiet.
+    await tester.tap(f, warnIfMissed: false);
     await settle(tester, 4);
   }
 
