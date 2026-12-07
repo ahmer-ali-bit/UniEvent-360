@@ -31,9 +31,17 @@ import '../widgets/ticket_widgets.dart';
 /// for the other seats), stamps for used / cancelled, PDF, calendar,
 /// share and self-cancel with refund.
 class TicketDetailScreen extends StatelessWidget {
-  const TicketDetailScreen({super.key, required this.ticketId});
+  const TicketDetailScreen({
+    super.key,
+    required this.ticketId,
+    this.clock,
+  });
 
   final String ticketId;
+
+  /// Tests pin the clock: the badge ("Confirmed" / "Live now" / "Missed")
+  /// and the cancel window both depend on it.
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +52,7 @@ class TicketDetailScreen extends StatelessWidget {
         ticketId: ticketId,
         qr: QrCryptoService.fromConfig(),
         wallet: c.read<TicketRepository?>(),
+        clock: clock,
       )..start(),
       child: _DetailView(ticketId: ticketId),
     );

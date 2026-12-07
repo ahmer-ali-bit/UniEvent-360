@@ -24,7 +24,11 @@ import '../widgets/ticket_widgets.dart';
 /// Phone: two-tone header + pill tabs + ticket cards.
 /// Web: header with search + pill tabs + card grid + footer.
 class MyTicketsScreen extends StatelessWidget {
-  const MyTicketsScreen({super.key});
+  const MyTicketsScreen({super.key, this.clock});
+
+  /// Tests pin the clock so a wallet badge cannot depend on the real time
+  /// of day (the fixtures are shifted whole days ahead).
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +36,7 @@ class MyTicketsScreen extends StatelessWidget {
       create: (c) => MyTicketsProvider(
         auth: c.read<AuthProvider>(),
         repo: c.read<TicketRepository?>(),
+        clock: clock,
       )..start(),
       child: const _TicketsView(),
     );

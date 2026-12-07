@@ -26,9 +26,12 @@ import '../widgets/ticket_actions.dart';
 /// M07 — Your Ticket (`/booking/:bookingId`): the whole order with an
 /// encrypted QR per seat, PDF, calendar and share.
 class BookingScreen extends StatelessWidget {
-  const BookingScreen({super.key, required this.bookingId});
+  const BookingScreen({super.key, required this.bookingId, this.clock});
 
   final String bookingId;
+
+  /// Tests pin the clock (status badge + cancel window).
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +41,7 @@ class BookingScreen extends StatelessWidget {
         details: c.read<EventDetailsRepository?>(),
         bookingId: bookingId,
         qr: QrCryptoService.fromConfig(),
+        clock: clock,
       )..start(),
       child: const _TicketView(),
     );
