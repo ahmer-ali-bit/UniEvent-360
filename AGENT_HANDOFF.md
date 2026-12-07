@@ -685,6 +685,18 @@ flutter precache --universal
 (Last resort: `rm -rf $(dirname $(dirname $(which flutter)))/bin/cache` then `flutter --version` again.)
 Note `flutterfire configure` needs `firebase login` done first, and `~/bin`/`~/.pub-cache/bin` on PATH.
 
+**4. The 5 `tap()` hit-test warnings (fixed in PR #16).** After the clock fix the Mac ran clean
+(`+1664: All tests passed!`) but still printed 5 warnings like
+`Warning: A call to tap() ... derived an Offset that would not hit test`. They were cosmetic — each tap
+landed on the correct ancestor and the following assertion passed — but they made local output look red.
+Cause: the label's centre sits under the sheet/menu decoration that owns it (e.g. `_RenderMenuItem` for the
+`Weekly` / `This month` popup items, `_RenderDecoration` for `Select faculty` / `Select a reason` in the
+bottom sheets). Fix: `test/helpers/tap_safely.dart` (`ensureVisible` + `pump`, then `tap(..., warnIfMissed: false)`)
+used at the four call sites. `lifecycle_screens_test.dart` keeps its local `tapText` untouched except for
+`warnIfMissed: false` — replacing the helper wholesale removed the pre-tap `settle(tester, 4)` that the
+postpone form needs to enable its submit button, and `Postpone › phone: errors first, then venue + reason`
+failed. Do not "simplify" that helper again.
+
 ## 14. Pending list (tell him all of this when he asks "kya baaki hai")
 
 1. QA walkthrough (Section 13). **QA-B1 code fix is done** — the page now names the failing query;
