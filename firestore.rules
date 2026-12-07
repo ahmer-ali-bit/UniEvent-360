@@ -2091,17 +2091,33 @@ service cloud.firestore {
     }
     // Hourly counter: a new window (count 1, starts now) once the old one
     // is over, or +1 inside the same window up to 5.
-    function validAskCounter(eventId, o, n) {
+    // First ask of a window: the counter doc does not exist yet, so there is
+    // no previous map to compare against. Kept separate from the update rule
+    // below so `null` is never passed as a map argument (that raises the
+    // type warning "Received one of [null]. Expected one of [map]").
+    function validAskCounterCreate(eventId, n) {
       return n.keys().hasOnly(['count', 'windowStart', 'lastAskedAt', 'lastQuestionId'])
         && n.lastAskedAt == request.time
         && n.lastQuestionId is string
         && !exists(questionPath(eventId, n.lastQuestionId))
         && existsAfter(questionPath(eventId, n.lastQuestionId))
-        && ((n.count == 1 && n.windowStart == request.time
-              && (o == null || o.windowStart + duration.value(1, 'h') <= request.time))
-            || (o != null && n.windowStart == o.windowStart
-              && request.time < o.windowStart + duration.value(1, 'h')
-              && n.count == o.count + 1 && n.count <= 5));
+        && n.count == 1
+        && n.windowStart == request.time;
+    }
+    // Later asks: `o` is the stored counter and always a map.
+    function validAskCounterUpdate(eventId, o, n) {
+      return n.keys().hasOnly(['count', 'windowStart', 'lastAskedAt', 'lastQuestionId'])
+        && n.lastAskedAt == request.time
+        && n.lastQuestionId is string
+        && !exists(questionPath(eventId, n.lastQuestionId))
+        && existsAfter(questionPath(eventId, n.lastQuestionId))
+        && ((o.windowStart + duration.value(1, 'h') <= request.time
+              && n.count == 1
+              && n.windowStart == request.time)
+            || (request.time < o.windowStart + duration.value(1, 'h')
+              && n.windowStart == o.windowStart
+              && n.count == o.count + 1
+              && n.count <= 5));
     }
     // Exactly one reason +1.
     function reasonTotal(m) {
@@ -2188,9 +2204,9 @@ service cloud.firestore {
     match /events/{eventId}/qaUsers/{userId} {
       allow get: if isSignedIn() && userId == uid();
       allow create: if isActive() && userId == uid()
-        && validAskCounter(eventId, null, request.resource.data);
+        && validAskCounterCreate(eventId, request.resource.data);
       allow update: if isActive() && userId == uid()
-        && validAskCounter(eventId, resource.data, request.resource.data);
+        && validAskCounterUpdate(eventId, resource.data, request.resource.data);
       allow delete: if false;
     }
     match /events/{eventId}/questions/{qid} {

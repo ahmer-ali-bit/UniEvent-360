@@ -339,6 +339,53 @@ await no('student email cannot be an admin', () =>
 await no("admin cannot lock a roll for an existing account", () =>
   setDoc(doc(as('ad'), 'rollNumbers/S23BINFT1M01022'), { uid: 'st' }));
 
+console.log('\nQ&A ask counter (M23)');
+// A student asks a question: the batch sets the question AND its per-window
+// counter doc (qaUsers/<uid>) in ONE write. `create` opens a window,
+// `update` continues it or rolls over once the hour is over. Covers the
+// split of validAskCounter into Create/Update (no `null` passed as a map).
+const askBatch = (actor, qaUser, qid, qtext = 'When does the workshop start?') => {
+  const db = as(actor);
+  const b = writeBatch(db);
+  b.set(doc(db, `events/ev_pub/questions/${qid}`), {
+    uid: actor, name: `User ${actor}`, text: qtext, likes: 0, likedBy: [],
+    isPinned: false, isHidden: false, reportCount: 0, reportedBy: [],
+    replyCount: 0, createdAt: serverTimestamp(),
+  });
+  b.set(doc(db, `events/ev_pub/qaUsers/${actor}`), qaUser);
+  return b.commit();
+};
+const counter = (qid, count, windowStart) => ({
+  count, windowStart, lastAskedAt: serverTimestamp(), lastQuestionId: qid,
+});
+// Seed helpers write with rules bypassed so each case starts from a known state.
+const seedCounter = (uid, data) => env.withSecurityRulesDisabled((c) =>
+  setDoc(doc(c.firestore(), `events/ev_pub/qaUsers/${uid}`), data));
+const storedWindow = async (uid) => {
+  const snap = await env.withSecurityRulesDisabled((c) =>
+    getDoc(doc(c.firestore(), `events/ev_pub/qaUsers/${uid}`)));
+  return snap.data().windowStart;
+};
+
+await ok('first ask opens a window (create)', () =>
+  askBatch('st3', counter('q1', 1, serverTimestamp()), 'q1'));
+await no('a second create on an existing counter is denied', () =>
+  askBatch('st3', counter('q2', 1, serverTimestamp()), 'q2'));
+
+const w1 = await storedWindow('st3');
+await ok('+1 inside the same window', () =>
+  askBatch('st3', counter('q2', 2, w1), 'q2'));
+await no('skipping two counts is denied', () =>
+  askBatch('st3', counter('q3', 4, w1), 'q3'));
+
+await seedCounter('st2', {
+  count: 3, windowStart: at(-2 * H), lastAskedAt: at(-2 * H), lastQuestionId: 'old',
+});
+await ok('the hour is over, so the window rolls over to count 1', () =>
+  askBatch('st2', counter('q4', 1, serverTimestamp()), 'q4'));
+await no('a stale window cannot be continued at +1', () =>
+  askBatch('st2', counter('q5', 2, at(-2 * H)), 'q5'));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await env.cleanup();
 process.exit(fail ? 1 : 0);
