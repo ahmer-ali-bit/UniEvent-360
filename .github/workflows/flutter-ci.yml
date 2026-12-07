@@ -90,6 +90,10 @@ jobs:
   rules-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Needed to post the failure log back as a PR comment (see the last step).
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
@@ -130,3 +134,22 @@ jobs:
           path: /tmp/rules.log
           if-no-files-found: ignore
           retention-days: 3
+
+      # The raw job log and the artifact both live in a blob store that is not
+      # reachable from every client. A PR comment is readable anywhere the repo
+      # is, so a failing run explains itself in one click.
+      - name: Comment the rules log on the PR (failure only)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo '### ❌ `rules-test` failed'
+            echo
+            echo 'Tail of `tool/rules_test` output:'
+            echo
+            echo '```'
+            tail -c 8000 /tmp/rules.log 2>/dev/null || echo '(log missing)'
+            echo '```'
+          } > /tmp/comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/comment.md
