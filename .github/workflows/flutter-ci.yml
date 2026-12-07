@@ -108,6 +108,19 @@ jobs:
 
       # firebase emulators:exec runs rules.test.mjs against the emulator and
       # exits non-zero when a rule assertion fails.
+      # tee keeps the whole log in the step output; the annotations below are a
+      # convenience for reading failures straight from the checks tab.
       - name: Run rules tests
         working-directory: tool/rules_test
-        run: npm test
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee /tmp/rules.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            echo "--- last 60 lines of the rules test log ---"
+            tail -60 /tmp/rules.log
+            grep -E "^  FAIL" /tmp/rules.log | head -15 | sed 's/::/#/g' | while IFS= read -r line; do
+              echo "::error title=rules test::$line"
+            done
+          fi
+          exit "$code"

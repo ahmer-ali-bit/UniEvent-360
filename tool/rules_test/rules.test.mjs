@@ -14,9 +14,15 @@ import {
 
 setLogLevel('silent');
 
+// The emulator runs on a fixed host:port (see firebase.json) so this library
+// does not have to discover it through the emulator hub. Without this the
+// suite only worked when the hub happened to be reachable on its default
+// address - which is what made the very first CI run fail at startup.
 const env = await initializeTestEnvironment({
   projectId: 'demo-unievent',
   firestore: {
+    host: '127.0.0.1',
+    port: 8080,
     rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
   },
 });
