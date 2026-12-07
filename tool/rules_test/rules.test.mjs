@@ -370,11 +370,12 @@ const counter = (qid, count, windowStart) => ({
 // Seed helpers write with rules bypassed so each case starts from a known state.
 const seedCounter = (uid, data) => env.withSecurityRulesDisabled((c) =>
   setDoc(doc(c.firestore(), `events/ev_pub/qaUsers/${uid}`), data));
-const storedWindow = async (uid) => {
-  const snap = await env.withSecurityRulesDisabled((c) =>
-    getDoc(doc(c.firestore(), `events/ev_pub/qaUsers/${uid}`)));
+// Read INSIDE the callback: the bypassed context is unusable once the
+// callback returns, so returning the snapshot from it yields undefined.
+const storedWindow = (uid) => env.withSecurityRulesDisabled(async (c) => {
+  const snap = await getDoc(doc(c.firestore(), `events/ev_pub/qaUsers/${uid}`));
   return snap.data().windowStart;
-};
+});
 
 await ok('first ask opens a window (create)', () =>
   askBatch('st3', counter('q1', 1, serverTimestamp()), 'q1'));

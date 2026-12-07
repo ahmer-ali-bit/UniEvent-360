@@ -116,7 +116,9 @@ jobs:
         working-directory: tool/rules_test
         run: |
           set -o pipefail
-          npm test 2>&1 | tee /tmp/rules.log
+          # DEBUG_RULES makes the Firestore emulator print why a rule denied a
+          # write; --debug (test:debug) attaches the emulator output to ours.
+          DEBUG_RULES=1 npm run test:debug 2>&1 | tee /tmp/rules.log
           code=${PIPESTATUS[0]}
           # Always echo the tail: the check-run annotation is a convenience, and
           # a failure must never be reported as a bare "exit code 1".
