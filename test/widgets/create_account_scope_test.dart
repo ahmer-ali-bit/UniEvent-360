@@ -6,6 +6,7 @@ import 'package:unievent_360/data/repositories/admin_user_repository.dart';
 import 'package:unievent_360/features/users/logic/scope_logic.dart';
 import 'package:unievent_360/features/users/widgets/create_account_form.dart';
 
+import '../helpers/tap_safely.dart';
 import '../helpers/user_admin_fakes.dart';
 
 /// Create Staff Account: role notes, admin scope picker, student
@@ -63,7 +64,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Faculty').last);
     await settle(tester);
-    await tester.tap(find.text('Select faculty'));
+    await tapTextSafely(tester, 'Select faculty');
     await settle(tester);
     await tester.tap(find.text('Faculty of Computing').last);
     await settle(tester);

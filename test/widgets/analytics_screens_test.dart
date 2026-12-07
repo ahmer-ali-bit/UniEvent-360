@@ -23,6 +23,7 @@ import 'package:unievent_360/providers/connectivity_provider.dart';
 import '../helpers/analytics_fakes.dart';
 import '../helpers/approval_fakes.dart';
 import '../helpers/notification_fakes.dart';
+import '../helpers/tap_safely.dart';
 import '../helpers/test_clock.dart';
 
 class _Online extends ConnectivityService {
@@ -285,7 +286,7 @@ void main() {
       await pump(tester, location: RouteNames.adminReport('events'));
       await tester.tap(find.text('Monthly'));
       await settle(tester);
-      await tester.tap(find.text('Weekly').last);
+      await tapTextSafely(tester, 'Weekly');
       await flush(tester);
       expect(find.text('Weekly'), findsOneWidget);
       expect(find.text('Week'), findsOneWidget);
@@ -294,7 +295,7 @@ void main() {
         find.text(AnalyticsWindow.of(AnalyticsSpan.last6, analyticsNow).dates),
       );
       await settle(tester);
-      await tester.tap(find.text('This month').last);
+      await tapTextSafely(tester, 'This month');
       await flush(tester);
       expect(
         find.text(

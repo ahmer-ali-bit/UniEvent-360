@@ -22,6 +22,7 @@ import 'package:unievent_360/providers/auth_provider.dart';
 import '../helpers/approval_fakes.dart';
 import '../helpers/lifecycle_fakes.dart';
 import '../helpers/notification_fakes.dart';
+import '../helpers/tap_safely.dart';
 
 /// M22 — Postpone / Cancel request screens + Manage event on Event Status.
 void main() {
@@ -174,10 +175,7 @@ void main() {
 
   Future<void> tapText(WidgetTester tester, String text) async {
     await reveal(tester, text);
-    final f = find.text(text).last;
-    await tester.ensureVisible(f);
-    await settle(tester, 4);
-    await tester.tap(f);
+    await tapTextSafely(tester, text);
     await settle(tester, 4);
   }
 
