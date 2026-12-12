@@ -2089,10 +2089,8 @@ service cloud.firestore {
         && get(eventPath(eventId)).data.status in ['approved', 'postponed', 'completed']
         && getAfter(qaUserPath(eventId)).data.lastQuestionId == qid;
     }
-    // Hourly counter: a new window (count 1, starts now) once the old one is
-    // over, or +1 inside the same window up to 5. The create rule passes an
-    // empty map (not `null`) because a literal null as a map argument makes the
-    // compiler emit "Invalid type. Received one of [null]".
+    // Hourly counter: a new window (count 1, starts now) once the old one
+    // is over, or +1 inside the same window up to 5.
     function validAskCounter(eventId, o, n) {
       return n.keys().hasOnly(['count', 'windowStart', 'lastAskedAt', 'lastQuestionId'])
         && n.lastAskedAt == request.time
@@ -2100,10 +2098,10 @@ service cloud.firestore {
         && !exists(questionPath(eventId, n.lastQuestionId))
         && existsAfter(questionPath(eventId, n.lastQuestionId))
         && ((n.count == 1 && n.windowStart == request.time
-              && (o.get('windowStart', 0) + duration.value(1, 'h') <= request.time))
-            || (o.windowStart is string && n.windowStart == o.windowStart
+              && (o == null || o.windowStart + duration.value(1, 'h') <= request.time))
+            || (o != null && n.windowStart == o.windowStart
               && request.time < o.windowStart + duration.value(1, 'h')
-              && n.count == o.get('count', 0) + 1 && n.count <= 5));
+              && n.count == o.count + 1 && n.count <= 5));
     }
     // Exactly one reason +1.
     function reasonTotal(m) {
@@ -2190,7 +2188,7 @@ service cloud.firestore {
     match /events/{eventId}/qaUsers/{userId} {
       allow get: if isSignedIn() && userId == uid();
       allow create: if isActive() && userId == uid()
-        && validAskCounter(eventId, {'windowStart': 0, 'count': 0}, request.resource.data);
+        && validAskCounter(eventId, null, request.resource.data);
       allow update: if isActive() && userId == uid()
         && validAskCounter(eventId, resource.data, request.resource.data);
       allow delete: if false;
