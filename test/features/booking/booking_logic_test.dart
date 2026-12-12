@@ -180,7 +180,14 @@ void main() {
 
     test('edited, foreign or junk codes fail', () {
       final code = qr.encode('o1_1', 'ai');
-      final tampered = '${code.substring(0, 10)}A${code.substring(11)}';
+      // Flip one character to something it definitely is not. Hard-coding 'A'
+      // made this flaky: base64 padding/random bytes produce 'A' often enough
+      // that the "edit" was sometimes a no-op and the code still verified.
+      const at = 10;
+      final replacement = code[at] == 'A' ? 'B' : 'A';
+      final tampered = '${code.substring(0, at)}$replacement'
+          '${code.substring(at + 1)}';
+      expect(tampered, isNot(code));
       expect(qr.decode(tampered).isOk, isFalse);
       final other = QrCryptoService(
         aesKey: 'ffffffffffffffffffffffffffffffff',
