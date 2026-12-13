@@ -507,6 +507,23 @@ async function main() {
     const msg = `${i.name}: ${i.detail}`.replace(/::/g, '#').slice(0, 900);
     console.error(`::error title=probe ${i.name}::${msg}`);
   }
+  // A green run still has to be readable: the sandbox cannot download the
+  // artifact (Azure blob storage is outside its allowlist), so the table is
+  // also emitted as annotations. Warnings keep a passing run green.
+  const chunk = (text, size = 900) => {
+    const parts = [];
+    for (let i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size));
+    return parts;
+  };
+  const readable = items
+    .map((i) => `${i.ok ? 'PASS' : 'FAIL'} ${i.name} = ${i.detail}`)
+    .join('\n')
+    .replace(/::/g, '#');
+  for (const [n, part] of chunk(readable).entries()) {
+    if (part.trim()) {
+      console.log(`::warning title=probe report ${n + 1}::${part.replace(/\n/g, ' | ')}`);
+    }
+  }
   process.exit(failed ? 1 : 0);
 }
 
