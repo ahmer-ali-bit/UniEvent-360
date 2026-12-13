@@ -81,7 +81,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tool/e2e/parse.test.mjs
+      - name: Probe parsers mirror the app (Fx)
+        run: node tool/e2e/parse.test.mjs
+      - name: The Chrome build picks the WEB app config, not Android/iOS
+        run: node tool/e2e/web_options.test.mjs
 
   # ── 3. Live probe: the real project, the bot's real permissions ───────────
   live-probe:
