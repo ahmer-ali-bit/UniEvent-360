@@ -16,16 +16,19 @@ name: E2E · Live project
 # an `if:`, which GitHub does not allow), so a missing secret makes a step fail
 # with a clear message instead of the job silently skipping.
 on:
+  # Run from the Actions tab: choose "Deploy rules" or "Run Chrome" to turn
+  # those extra jobs on. Plain string inputs are used on purpose: the boolean
+  # `type:` form silently stopped the workflow file from being registered.
   workflow_dispatch:
     inputs:
       deploy_rules:
-        description: 'Deploy firestore.rules + indexes to the live project'
-        type: boolean
-        default: false
+        description: 'Deploy firestore.rules + indexes (yes/no)'
+        required: false
+        default: 'no'
       run_chrome:
-        description: 'Run the Chrome E2E after the rules tests'
-        type: boolean
-        default: false
+        description: 'Run the Chrome E2E (yes/no)'
+        required: false
+        default: 'no'
   push:
     branches: [main]
     paths:
@@ -138,7 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: [rules, parsers]
-    if: ${{ inputs.run_chrome }}
+    if: ${{ inputs.run_chrome == 'yes' }}
     env:
       E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
       E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
@@ -211,7 +214,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: rules
-    if: ${{ inputs.deploy_rules }}
+    if: ${{ inputs.deploy_rules == 'yes' }}
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
     steps:
