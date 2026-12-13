@@ -17,8 +17,8 @@ name: E2E · Live project
 # with a clear message instead of the job silently skipping.
 on:
   # Run from the Actions tab: choose "Deploy rules" or "Run Chrome" to turn
-  # those extra jobs on. Plain string inputs are used on purpose: the boolean
-  # `type:` form silently stopped the workflow file from being registered.
+  # those extra jobs on. String inputs (not boolean `type:`) keep the dispatch
+  # form simple and identical to the push path.
   workflow_dispatch:
     inputs:
       deploy_rules:
@@ -29,8 +29,9 @@ on:
         description: 'Run the Chrome E2E (yes/no)'
         required: false
         default: 'no'
+  # Every branch, so a change to the rules or the probe is proven before it
+  # reaches main. `paths` keeps unrelated pushes from running the emulator.
   push:
-    branches: [main]
     paths:
       - 'firestore.rules'
       - 'firestore.indexes.json'
