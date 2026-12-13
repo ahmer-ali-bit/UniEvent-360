@@ -1,0 +1,14 @@
+{
+  "name": "unievent-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Live Firestore probes against the real Firebase project (no emulator). Runs in CI with a service-account key and, if E2E_BOT_EMAIL/E2E_BOT_PASSWORD are present, also as the QA bot account.",
+  "scripts": {
+    "probe": "node probe.mjs",
+    "bot": "node bot.mjs"
+  },
+  "dependencies": {
+    "firebase": "^12.19.0",
+    "firebase-admin": "^13.0.0"
+  }
+}
