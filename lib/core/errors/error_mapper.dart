@@ -10,7 +10,22 @@ import 'app_exception.dart';
 /// with a friendly English message.
 abstract final class ErrorMapper {
   static AppException map(Object error, [StackTrace? stack]) {
-    if (error is AppException) return error;
+    if (error is AppException) {
+      // Repositories already mapped this one, which means the real Firestore
+      // code (failed-precondition, permission-denied, resource-exhausted…) is
+      // still sitting in `cause`. Without this log the UI only ever shows
+      // "unknown" and the actual reason is lost.
+      final cause = error.cause;
+      if (cause != null) {
+        AppLogger.e(
+          'Underlying cause of ${error.code}',
+          error: cause,
+          stackTrace: stack,
+          tag: 'ErrorMapper',
+        );
+      }
+      return error;
+    }
     AppLogger.e(
       'Mapped error',
       error: error,
