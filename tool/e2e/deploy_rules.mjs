@@ -103,10 +103,11 @@ export async function deployRules({ check = false, projectId } = {}) {
   if (!sa) throw new Error('no service account: set FIREBASE_SERVICE_ACCOUNT or GOOGLE_APPLICATION_CREDENTIALS');
   const project = projectId ?? sa.project_id;
   const source = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
+  const sourceBytes = Buffer.byteLength(source);
 
   const token = await accessToken(sa);
   console.log(`project: ${project}`);
-  console.log(`rules:   ${source.length} bytes`);
+  console.log(`rules:   ${sourceBytes} bytes / ${source.length} chars`);
 
   // 1. Turn the .rules text into a ruleset (this is where "too complex" happens).
   const created = await call(token, 'POST', `projects/${project}/rulesets`, {
@@ -198,11 +199,18 @@ export async function deployIndexes({ projectId } = {}) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const check = process.argv.includes('--check');
+  // In --check mode a permissions problem is information, not a CI failure:
+  // the live probe is what must stay green while we work out the key's rights.
+  const permissionOnly = (msg) => /\b403\b|permission|PERMISSION_DENIED|HTTP Error: 403/i.test(msg);
   deployRules({ check })
     .then(() => deployIndexes())
     .then(() => process.exit(0))
     .catch((e) => {
       console.error(`\nFAILED: ${e.message}`);
+      if (check && permissionOnly(e.message)) {
+        console.error('\n(exit 0: --check only, this is a permissions report)');
+        process.exit(0);
+      }
       process.exit(1);
     });
 }

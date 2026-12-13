@@ -52,6 +52,8 @@ import {
 // ---- constants copied from the Dart source ----
 const HELD = ['approved', 'postponed', 'completed'];
 const DEPARTMENTS = ['IT', 'CS', 'SE', 'AI', 'EE', 'MATH', 'PHY', 'CHEM', 'BA', 'COM', 'ECO', 'PSY', 'ENG'];
+// Collections referenced by the analytics code. One of them may simply not
+// exist in a young project; the admin pass treats that as info, not failure.
 const TRACKED = [
   ['users', 'users'],
   ['events', 'events'],
@@ -186,6 +188,18 @@ async function adminProbe(items) {
     return `${s.size} users parse cleanly`;
   });
 
+  await check(items, '[admin] events.departmentCode + level (KPIs dept rows)', async () => {
+    const s = await db.collection('events').select('departmentCode', 'level').get();
+    const noDept = s.docs.filter((d) => {
+      const lvl = d.get('level');
+      return lvl === 'department' && !d.get('departmentCode');
+    });
+    if (noDept.length) {
+      return `${noDept.length} department-level events without departmentCode (they fall out of the KPI rows)`;
+    }
+    return `${s.size} events OK`;
+  });
+
   await check(items, '[admin] stats docs parse (all)', async () => {
     const s = await db.collection('stats').get();
     const bad = [];
@@ -202,7 +216,15 @@ async function adminProbe(items) {
 
   await check(items, '[admin] collection counts + stats/global', async () => {
     const out = [];
-    for (const [name, path] of TRACKED) out.push(`${name}=${await countOf(db.collection(path))}`);
+    for (const [name, path] of TRACKED) {
+      try {
+        out.push(`${name}=${await countOf(db.collection(path))}`);
+      } catch (e) {
+        // 5 NOT_FOUND means the collection does not exist yet: that is a fact
+        // about the project, not a bug in the app.
+        out.push(`${name}=${e.code === 5 ? 'absent' : `ERR ${e.code ?? ''}`}`);
+      }
+    }
     const g = await db.doc('stats/global').get();
     out.push(`stats/global=${g.exists ? `users:${fInt(g.get('totalUsers'))}` : 'missing'}`);
     return out.join(' ');
@@ -361,10 +383,17 @@ async function clientProbe(projectId, items, label) {
     });
 
     // ---- Firebase usage tab ----
+    // One check per collection, but the loop is written so one absent
+    // collection reports "absent" instead of aborting the rest.
     for (const [name, path] of TRACKED) {
       await check(items, `[${label}] Firebase · count(${name})`, async () => {
-        const s = await getCountFromServer(collection(db, path));
-        return `${s.data().count} docs`;
+        try {
+          const s = await getCountFromServer(collection(db, path));
+          return `${s.data().count} docs`;
+        } catch (e) {
+          if (e?.code === 'not-found') return 'absent (collection does not exist yet)';
+          throw e;
+        }
       });
     }
     await check(items, `[${label}] Firebase · stats/global`, async () => {

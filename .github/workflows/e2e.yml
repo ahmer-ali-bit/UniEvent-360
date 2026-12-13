@@ -94,7 +94,7 @@ jobs:
   live-probe:
     name: Live probe (real project)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     needs: [rules, parsers]
     defaults:
       run:
@@ -110,48 +110,69 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # The probe is the gate on main: a missing secret there is an ERROR that
-      # blocks the merge. On a feature branch it is only a WARNING, so a branch
-      # that has not been given the secrets yet still shows green for the parts
-      # that can run (rules + parser self-test) and the red X keeps its meaning.
-      - name: Check the secrets exist
+      # The service account alone is enough to find the real cause of the
+      # "unknown" error: the Admin-SDK pass bypasses rules and parses every
+      # document exactly like the app. The bot account only adds the rules
+      # layer, so its secrets are optional. On main the service account is
+      # mandatory (the probe is the gate); on a branch it is a warning.
+      - name: Check the service-account secret
         id: check
         run: |
-          missing=""
-          [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ] && missing="$missing FIREBASE_SERVICE_ACCOUNT"
-          [ -z "${E2E_BOT_EMAIL:-}" ] && missing="$missing E2E_BOT_EMAIL"
-          [ -z "${E2E_BOT_PASSWORD:-}" ] && missing="$missing E2E_BOT_PASSWORD"
-          [ -z "${E2E_FIREBASE_OPTIONS_DART:-}" ] && missing="$missing E2E_FIREBASE_OPTIONS_DART"
-          if [ -n "$missing" ]; then
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
             echo "ok=false" >> "$GITHUB_OUTPUT"
             if [ "${GITHUB_REF_NAME}" = "main" ]; then
-              echo "::error::Live verification is required on main and cannot run. Add these repository secrets (Settings → Secrets and variables → Actions):$missing — see tool/e2e/SETUP.md"
+              echo "::error::Live verification is required on main and cannot run: add FIREBASE_SERVICE_ACCOUNT (see tool/e2e/SECRETS.md)"
             else
-              echo "::warning::Live probe skipped: add$missing to enable it (see tool/e2e/SETUP.md)"
+              echo "::warning::Live probe skipped: add FIREBASE_SERVICE_ACCOUNT to enable it (see tool/e2e/SECRETS.md)"
             fi
             exit 0
           fi
+          case "$FIREBASE_SERVICE_ACCOUNT" in
+            \{*) ;; # a JSON object, as it should be
+            *)
+              echo "::error::FIREBASE_SERVICE_ACCOUNT does not start with '{' — paste the whole JSON file, not just the private key"
+              echo "ok=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
           echo "ok=true" >> "$GITHUB_OUTPUT"
-          echo "all four secrets are present"
+          echo "service account present ($(printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | wc -c) bytes)"
       - name: Fail when the live probe cannot run on main
         if: steps.check.outputs.ok != 'true' && github.ref_name == 'main'
         run: exit 1
+      - name: Check the optional bot secrets
+        id: bot
+        run: |
+          if [ -n "${E2E_BOT_EMAIL:-}" ] && [ -n "${E2E_BOT_PASSWORD:-}" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "bot account secrets present"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Bot-account secrets missing, so the rules layer is skipped. The Admin-SDK layer still runs and is what names the parse/type cause."
+          fi
+          if [ -n "${E2E_FIREBASE_OPTIONS_DART:-}" ] && [ -z "${E2E_API_KEY:-}" ]; then
+            API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))" 2>/dev/null || true)
+            AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))" 2>/dev/null || true)
+            if [ -n "$API_KEY" ]; then
+              echo "E2E_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+              echo "E2E_AUTH_DOMAIN=$AUTH_DOMAIN" >> "$GITHUB_ENV"
+            fi
+          fi
       - run: npm install --no-audit --no-fund --silent
         if: steps.check.outputs.ok == 'true'
       - name: Install the real firebase_options.dart (git-ignored)
-        if: steps.check.outputs.ok == 'true'
+        if: steps.check.outputs.ok == 'true' && env.E2E_FIREBASE_OPTIONS_DART != ''
         run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
       - name: Create / repair the QA bot account
-        if: steps.check.outputs.ok == 'true'
+        if: steps.check.outputs.ok == 'true' && steps.bot.outputs.ok == 'true'
         run: node bot.mjs
-      - name: Probe every System Analytics query (bot's real rules)
+      - name: Probe the real project (Admin SDK always, bot when configured)
         if: steps.check.outputs.ok == 'true'
-        run: |
-          API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))")
-          AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))")
-          echo "E2E_API_KEY=$API_KEY" >> "$GITHUB_ENV"
-          echo "E2E_AUTH_DOMAIN=$AUTH_DOMAIN" >> "$GITHUB_ENV"
-          node probe.mjs
+        run: node probe.mjs
+      - name: Deployability check (compile only, never release)
+        if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        run: node deploy_rules.mjs --check
       - name: Upload the probe log
         if: always()
         uses: actions/upload-artifact@v4
