@@ -18,7 +18,7 @@ echo "==============================="
 
 # 1. Files
 echo "Files:"
-for f in tool/e2e/lib.mjs tool/e2e/probe.mjs tool/e2e/bot.mjs tool/e2e/chrome.mjs \
+for f in tool/e2e/lib.mjs tool/e2e/parsers.mjs tool/e2e/probe.mjs tool/e2e/bot.mjs tool/e2e/chrome.mjs \
          tool/e2e/web_options.mjs tool/e2e/parse.test.mjs tool/e2e/doctor.sh \
          tool/rules_test/rules.test.mjs .github/workflows/e2e.yml; do
   [ -f "$f" ] && ok "$f" || say_bad "$f"

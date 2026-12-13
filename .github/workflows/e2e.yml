@@ -16,18 +16,22 @@ name: E2E · Live project
 # an `if:`, which GitHub does not allow), so a missing secret makes a step fail
 # with a clear message instead of the job silently skipping.
 on:
+  # Run from the Actions tab: choose "Deploy rules" or "Run Chrome" to turn
+  # those extra jobs on. String inputs (not boolean `type:`) keep the dispatch
+  # form simple and identical to the push path.
   workflow_dispatch:
     inputs:
       deploy_rules:
-        description: 'Deploy firestore.rules + indexes to the live project'
-        type: boolean
-        default: false
+        description: 'Deploy firestore.rules + indexes (yes/no)'
+        required: false
+        default: 'no'
       run_chrome:
-        description: 'Run the Chrome E2E after the rules tests'
-        type: boolean
-        default: false
+        description: 'Run the Chrome E2E (yes/no)'
+        required: false
+        default: 'no'
+  # Every branch, so a change to the rules or the probe is proven before it
+  # reaches main. `paths` keeps unrelated pushes from running the emulator.
   push:
-    branches: [main]
     paths:
       - 'firestore.rules'
       - 'firestore.indexes.json'
@@ -99,7 +103,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # The probe is the gate on main: a missing secret there is an ERROR that
+      # blocks the merge. On a feature branch it is only a WARNING, so a branch
+      # that has not been given the secrets yet still shows green for the parts
+      # that can run (rules + parser self-test) and the red X keeps its meaning.
       - name: Check the secrets exist
+        id: check
         run: |
           missing=""
           [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ] && missing="$missing FIREBASE_SERVICE_ACCOUNT"
@@ -107,16 +116,29 @@ jobs:
           [ -z "${E2E_BOT_PASSWORD:-}" ] && missing="$missing E2E_BOT_PASSWORD"
           [ -z "${E2E_FIREBASE_OPTIONS_DART:-}" ] && missing="$missing E2E_FIREBASE_OPTIONS_DART"
           if [ -n "$missing" ]; then
-            echo "::error::Add these repository secrets (Settings → Secrets and variables → Actions):$missing — see tool/e2e/SETUP.md"
-            exit 1
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            if [ "${GITHUB_REF_NAME}" = "main" ]; then
+              echo "::error::Live verification is required on main and cannot run. Add these repository secrets (Settings → Secrets and variables → Actions):$missing — see tool/e2e/SETUP.md"
+            else
+              echo "::warning::Live probe skipped: add$missing to enable it (see tool/e2e/SETUP.md)"
+            fi
+            exit 0
           fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
           echo "all four secrets are present"
+      - name: Fail when the live probe cannot run on main
+        if: steps.check.outputs.ok != 'true' && github.ref_name == 'main'
+        run: exit 1
       - run: npm install --no-audit --no-fund --silent
+        if: steps.check.outputs.ok == 'true'
       - name: Install the real firebase_options.dart (git-ignored)
+        if: steps.check.outputs.ok == 'true'
         run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
       - name: Create / repair the QA bot account
+        if: steps.check.outputs.ok == 'true'
         run: node bot.mjs
       - name: Probe every System Analytics query (bot's real rules)
+        if: steps.check.outputs.ok == 'true'
         run: |
           API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))")
           AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))")
@@ -138,7 +160,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: [rules, parsers]
-    if: ${{ inputs.run_chrome }}
+    if: ${{ inputs.run_chrome == 'yes' }}
     env:
       E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
       E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
@@ -211,7 +233,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: rules
-    if: ${{ inputs.deploy_rules }}
+    if: ${{ inputs.deploy_rules == 'yes' }}
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
     steps:

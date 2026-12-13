@@ -13,7 +13,7 @@ import {
   parseDaily,
   parseEvent,
   parseUser,
-} from './lib.mjs';
+} from './parsers.mjs';
 
 // ── Fx.integer ───────────────────────────────────────────────────────────
 assert.equal(fInt(5), 5);

@@ -121,3 +121,4 @@ So when the probe runs, one of these will be printed:
   → a rule blocks the query; the emulator run proves which rule.
 
 No guessing: the line names the document, the field, the query, or the index.
+
