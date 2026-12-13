@@ -16,31 +16,21 @@ cannot do for you: GitHub refuses secret writes from my token
 
 ---
 
-## Step 1 — the service account (5 minutes)
+## Step 1 — the service account (2 minutes)
 
-This key lets CI read the live project and, if you ask it to, deploy rules.
-Treat it like a password.
+> **Use the Firebase console for this.** The Google Cloud console shows
+> “Select a project” and `iam.serviceAccounts.list: Missing` for the signed-in
+> account, so it cannot create anything there. The Firebase console does not
+> need that permission. Full detail: [`SECRETS.md`](SECRETS.md).
 
-1. Open **https://console.cloud.google.com/iam-admin/serviceaccounts?project=unievent360-ahmer**
-2. Click **Create service account**.
-   - Name: `arena-ci`
-   - Click **Create and continue**.
-3. **Grant these three roles** (Add another role for each):
+1. Open **https://console.firebase.google.com/project/unievent360-ahmer/settings/serviceaccounts/adminsdk**
+2. Click **Generate new private key** → **Generate key**.
+3. A JSON file downloads. Paste its entire contents as the
+   `FIREBASE_SERVICE_ACCOUNT` secret.
 
-   | Role | Why |
-   | --- | --- |
-   | `Cloud Datastore User` | read/write Firestore (the probe + bot profile) |
-   | `Firebase Rules Admin` | deploy `firestore.rules` from CI |
-   | `Firebase Viewer` | read the web app config (`getConfig`) for the Chrome build |
-
-   Click **Continue**, then **Done**.
-4. In the list, click the new `arena-ci` account → **Keys** tab →
-   **Add key** → **Create new key** → **JSON** → **Create**.
-   A `.json` file downloads. **Do not commit it.** This is the file CI needs.
-
-> If your organization blocks key creation, an alternative is
-> `Workload Identity Federation`, but that is a bigger setup. The key is fine
-> here: a public repo only ever sees it through an encrypted GitHub secret.
+That one key runs the live probe **and** the rules deploy
+(`tool/e2e/deploy_rules.mjs` talks to the Firestore Admin REST API directly, so
+no `firebase deploy` and no IAM role is needed).
 
 ## Step 2 — the QA bot (2 minutes)
 
