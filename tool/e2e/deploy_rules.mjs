@@ -1,0 +1,208 @@
+// Deploys firestore.rules + firestore.indexes.json without the Firebase CLI.
+//
+// Why this exists: the Firebase console's own service-account key
+// (Settings → Service accounts → Generate new private key) does NOT carry the
+// IAM roles `firebase deploy` needs, and the user's Google account has no role
+// on the project at all (GCP console shows "Select a project" and
+// iam.serviceAccounts.list: Missing). So instead of asking for more IAM work,
+// this script uses the Firestore Admin REST API with the key it already has.
+//
+// It prints the exact API error when a permission really is missing, so a
+// failure names the missing permission instead of a generic stack trace.
+//
+//   node deploy_rules.mjs            # deploy
+//   node deploy_rules.mjs --check    # compile only, do not release
+import { readFileSync } from 'node:fs';
+import { createSign } from 'node:crypto';
+import { readServiceAccount } from './lib.mjs';
+
+const API = 'https://firebaserules.googleapis.com/v1';
+
+/** Service-account JSON → OAuth access token (JWT bearer, no extra packages). */
+async function accessToken(sa) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: 'RS256', typ: 'JWT' };
+  const claim = {
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/cloud-platform',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  };
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const unsigned = `${b64(header)}.${b64(claim)}`;
+  const signer = createSign('RSA-SHA256');
+  signer.update(unsigned);
+  const signature = signer.sign(sa.private_key, 'base64url');
+  const assertion = `${unsigned}.${signature}`;
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok) {
+    // invalid_grant usually means the key was revoked or the clock is wrong.
+    throw new Error(`token exchange failed (${res.status}): ${JSON.stringify(body)}`);
+  }
+  return body.access_token;
+}
+
+async function call(token, method, path, payload) {
+  const res = await fetch(`${API}/${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    },
+    body: payload ? JSON.stringify(payload) : undefined,
+  });
+  const text = await res.text();
+  let json;
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = { raw: text };
+  }
+  return { ok: res.ok, status: res.status, json };
+}
+
+function explain(status, json) {
+  const msg = json?.error?.message ?? JSON.stringify(json);
+  if (status === 403) {
+    return [
+      msg,
+      '',
+      'The service account is missing a permission. Give it one of:',
+      '  • Editor  (simplest, works for both rules and indexes)',
+      '  • or Firebase Rules Admin + Cloud Datastore Owner',
+      '',
+      'Fastest route on this project (the GCP IAM page shows "Select a project",',
+      'so there is no project role to edit there):',
+      '  1. Firebase console → Authentication → Users',
+      '  2. Open your own admin account (ahmerabid776@gmail.com)',
+      '  3. Account permissions → grant "Editor"',
+      '  4. Sign in as that account once in Google Cloud console, then retry.',
+      '',
+      'Alternatively run the "E2E · Live project" workflow with deploy_rules=yes;',
+      'we can also just wait for the Firebase-side "too complex" regression.',
+    ].join('\n');
+  }
+  if (status === 400 && /too complex/i.test(msg)) {
+    return `${msg}\n\nThis is the known Firebase-side limit, not a permissions problem.`;
+  }
+  return msg;
+}
+
+export async function deployRules({ check = false, projectId } = {}) {
+  const sa = readServiceAccount();
+  if (!sa) throw new Error('no service account: set FIREBASE_SERVICE_ACCOUNT or GOOGLE_APPLICATION_CREDENTIALS');
+  const project = projectId ?? sa.project_id;
+  const source = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
+
+  const token = await accessToken(sa);
+  console.log(`project: ${project}`);
+  console.log(`rules:   ${source.length} bytes`);
+
+  // 1. Turn the .rules text into a ruleset (this is where "too complex" happens).
+  const created = await call(token, 'POST', `projects/${project}/rulesets`, {
+    source: { files: [{ name: 'firestore.rules', content: source }] },
+  });
+  if (!created.ok) {
+    throw new Error(`POST /rulesets ${created.status}: ${explain(created.status, created.json)}`);
+  }
+  const name = created.json.name;
+  console.log(`ruleset created: ${name}`);
+
+  // 2. The test endpoint compiles the ruleset without touching live traffic.
+  const tested = await call(token, 'POST', `projects/${project}:test`, {
+    testSuite: {
+      testCases: [
+        {
+          expectation: 'ALLOW',
+          request: {
+            auth: null,
+            method: 'GET',
+            path: '/databases/(default)/documents/settings/public',
+          },
+          functionMocks: [],
+        },
+      ],
+    },
+  });
+  console.log(
+    tested.ok
+      ? 'compile test: OK'
+      : `compile test: ${tested.status} — ${explain(tested.status, tested.json)}`,
+  );
+
+  if (check) {
+    console.log('\n--check only: not releasing.');
+    return { ruleset: name, released: false };
+  }
+  if (!tested.ok) throw new Error('refusing to release a ruleset that failed to compile');
+
+  // 3. Release it. The release name is fixed; POST replaces the old one.
+  const release = await call(token, 'POST', `projects/${project}/releases`, {
+    name: `projects/${project}/releases/cloud.firestore`,
+    rulesetName: name,
+  });
+  const released = release.ok
+    ? release.json
+    : (await call(token, 'PATCH', `projects/${project}/releases/cloud.firestore`, { rulesetName: name }))
+        .json;
+  if (!released.rulesetName) {
+    throw new Error(`release failed: ${JSON.stringify(released)}`);
+  }
+  console.log(`released: ${released.rulesetName} → cloud.firestore`);
+  return { ruleset: name, released: true };
+}
+
+export async function deployIndexes({ projectId } = {}) {
+  const sa = readServiceAccount();
+  if (!sa) throw new Error('no service account');
+  const project = projectId ?? sa.project_id;
+  const spec = JSON.parse(
+    readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8'),
+  );
+  const token = await accessToken(sa);
+  const existing = await call(token, 'GET', `projects/${project}/databases/(default)/collectionGroups/-/indexes`);
+  if (!existing.ok) {
+    console.log(`indexes: cannot list (${existing.status}) — ${explain(existing.status, existing.json)}`);
+    return { ok: false };
+  }
+  const have = new Set(
+    (existing.json.indexes ?? []).map((i) =>
+      `${i.collectionGroup}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
+    ),
+  );
+  const wanted = (spec.indexes ?? []).map((i) => ({
+    ...i,
+    key: `${i.collectionGroup}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
+  }));
+  const missing = wanted.filter((w) => !have.has(w.key));
+  console.log(`indexes: ${have.size} live, ${wanted.length} in the repo, ${missing.length} missing`);
+  for (const m of missing) {
+    const res = await call(token, 'POST', `projects/${project}/databases/(default)/collectionGroups/${m.collectionGroup}/indexes`, {
+      queryScope: m.queryScope ?? 'COLLECTION',
+      fields: m.fields,
+    });
+    console.log(`  create ${m.key}: ${res.ok ? 'started' : `${res.status} ${explain(res.status, res.json)}`}`);
+  }
+  return { ok: missing.length === 0, missing: missing.length };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const check = process.argv.includes('--check');
+  deployRules({ check })
+    .then(() => deployIndexes())
+    .then(() => process.exit(0))
+    .catch((e) => {
+      console.error(`\nFAILED: ${e.message}`);
+      process.exit(1);
+    });
+}

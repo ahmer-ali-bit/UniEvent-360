@@ -52,7 +52,7 @@ fi
 # 4. Secrets only the repository owner can add
 echo
 echo "Secrets the workflow needs (Settings → Secrets and variables → Actions):"
-printf '  %-30s %s\n' "FIREBASE_SERVICE_ACCOUNT"  "service-account JSON (Firestore Admin + Firebase Rules Admin)"
+printf '  %-30s %s\n' "FIREBASE_SERVICE_ACCOUNT"  "Firebase console → Service accounts → Generate new private key"
 printf '  %-30s %s\n' "E2E_BOT_EMAIL"             "the QA bot's login email"
 printf '  %-30s %s\n' "E2E_BOT_PASSWORD"          "the QA bot's password (8+ characters)"
 printf '  %-30s %s\n' "E2E_FIREBASE_OPTIONS_DART" "copy of your lib/firebase_options.dart"

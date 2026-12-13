@@ -29,6 +29,10 @@ on:
         description: 'Run the Chrome E2E (yes/no)'
         required: false
         default: 'no'
+      deploy_check_only:
+        description: 'Only compile the ruleset, do not release (yes/no)'
+        required: false
+        default: 'no'
   # Every branch, so a change to the rules or the probe is proven before it
   # reaches main. `paths` keeps unrelated pushes from running the emulator.
   push:
@@ -231,14 +235,21 @@ jobs:
           retention-days: 7
 
   # ── 5. Rules deploy (manual only, and only after the emulator passed) ────
+  # Uses tool/e2e/deploy_rules.mjs (Firestore Admin REST) instead of
+  # `firebase deploy`, because that needs IAM roles this project's console key
+  # does not have. See tool/e2e/SECRETS.md for the two permission routes.
   deploy-rules:
     name: Deploy rules (manual)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: rules
     if: ${{ inputs.deploy_rules == 'yes' }}
+    defaults:
+      run:
+        working-directory: tool/e2e
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      E2E_CHECK_ONLY: ${{ inputs.deploy_check_only }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -247,16 +258,16 @@ jobs:
       - name: Check the secret exists
         run: |
           if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
-            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set — see tool/e2e/SETUP.md"
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set — see tool/e2e/SECRETS.md"
             exit 1
           fi
-      - name: Install firebase-tools
-        run: npm install --no-audit --no-fund --silent firebase-tools@^15
-      - name: Write the service account
+      - run: npm install --no-audit --no-fund --silent
+      - name: Compile, then release the ruleset
         run: |
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
-      - name: Deploy
-        run: npx firebase deploy --only firestore:rules,firestore:indexes --project unievent360-ahmer --non-interactive
-      - name: Report the local rules hash (compare with the console)
-        run: sha256sum firestore.rules
+          if [ "${E2E_CHECK_ONLY}" = "yes" ]; then
+            node deploy_rules.mjs --check
+          else
+            node deploy_rules.mjs
+          fi
+      - name: Report the local rules hash
+        run: sha256sum ../../firestore.rules
