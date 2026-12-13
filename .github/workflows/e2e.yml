@@ -1,0 +1,214 @@
+name: E2E · Live project
+
+# Live verification against the real Firebase project (unievent360-ahmer):
+#   * Firestore rules tests in the emulator (no credentials needed)
+#   * Live Firestore probe as the QA bot (real queries, real rules, real parsing)
+#   * Chrome E2E with screenshots
+#   * Rules deploy (manual dispatch only, never on push)
+#
+# Repository secrets the owner adds once (Settings → Secrets and variables → Actions):
+#   FIREBASE_SERVICE_ACCOUNT   service-account JSON of the project
+#   E2E_BOT_EMAIL              QA bot login email
+#   E2E_BOT_PASSWORD           QA bot password (8+ characters)
+#   E2E_FIREBASE_OPTIONS_DART  copy of lib/firebase_options.dart (Chrome build)
+#
+# No repo variables are needed: a job runs when its secret exists.
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_rules:
+        description: 'Deploy firestore.rules + indexes to the live project'
+        type: boolean
+        default: false
+      run_chrome:
+        description: 'Run the Chrome E2E after the rules tests'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'tool/e2e/**'
+      - '.github/workflows/e2e.yml'
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT_ID: unievent360-ahmer
+
+jobs:
+  # ── 1. Rules, proven in the emulator (Java ships on ubuntu-latest) ────────
+  rules:
+    name: Rules (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Java
+        run: java -version
+      # firebase-tools lives in its own folder so the emulator cannot pick up
+      # a second firebase.json from the repository root.
+      - name: Install firebase-tools + test deps
+        run: |
+          mkdir -p /tmp/tools && cd /tmp/tools
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund --silent firebase-tools@^15
+          cd "$GITHUB_WORKSPACE/tool/rules_test"
+          npm install --no-audit --no-fund --silent
+      - name: Run the 81 rules tests
+        working-directory: tool/rules_test
+        run: /tmp/tools/node_modules/.bin/firebase emulators:exec --only firestore --project demo-unievent "node rules.test.mjs"
+
+  # ── 2. Probe parsers: must mirror the app's Fx readers ────────────────────
+  parsers:
+    name: Probe parser self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tool/e2e/parse.test.mjs
+
+  # ── 3. Live probe: the real project, the bot's real permissions ───────────
+  live-probe:
+    name: Live probe (real project)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [rules, parsers]
+    if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    defaults:
+      run:
+        working-directory: tool/e2e
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
+      E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
+      E2E_PROJECT_ID: ${{ env.PROJECT_ID }}
+      E2E_FIREBASE_OPTIONS_DART: ${{ secrets.E2E_FIREBASE_OPTIONS_DART }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund --silent
+      - name: Install the real firebase_options.dart (git-ignored)
+        run: |
+          if [ -z "${E2E_FIREBASE_OPTIONS_DART:-}" ]; then
+            echo "::error::E2E_FIREBASE_OPTIONS_DART secret is not set"
+            exit 1
+          fi
+          printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
+      - name: Create / repair the QA bot account
+        run: node bot.mjs
+      - name: Probe every System Analytics query (bot's real rules)
+        run: |
+          API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))")
+          AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))")
+          echo "E2E_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+          echo "E2E_AUTH_DOMAIN=$AUTH_DOMAIN" >> "$GITHUB_ENV"
+          node probe.mjs
+      - name: Upload the probe log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-probe-log
+          path: tool/e2e/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ── 4. Chrome E2E with screenshots ───────────────────────────────────────
+  chrome:
+    name: Chrome E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: [rules, parsers]
+    if: ${{ inputs.run_chrome && secrets.E2E_FIREBASE_OPTIONS_DART != '' && secrets.E2E_BOT_EMAIL != '' }}
+    env:
+      E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
+      E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
+      E2E_FIREBASE_OPTIONS_DART: ${{ secrets.E2E_FIREBASE_OPTIONS_DART }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install firebase_options.dart (git-ignored)
+        run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+      # The app reads apiKey/authDomain from this file at build time and
+      # deliberately never publishes it (see AuthRepository). The Chrome build
+      # is served locally for the test and never deployed.
+      - name: Point the web build at the real project
+        working-directory: tool/e2e
+        run: |
+          mkdir -p shared
+          node -e "
+            import('./web_options.mjs').then(m => {
+              const cfg = m.readWebConfig('../../lib/firebase_options.dart');
+              m.writeWebOptions(cfg, '../../lib/firebase_options.dart');
+              console.log('web config:', cfg.projectId, cfg.authDomain);
+            });
+          "
+      - run: flutter pub get
+      - name: Build the web app
+        run: flutter build web --release --no-tree-shake-icons
+      - name: Serve it
+        run: |
+          cd build/web
+          python3 -m http.server 8099 &
+          sleep 2
+          curl -sf -o /dev/null http://127.0.0.1:8099/ && echo "server up"
+      - name: Install the browser driver
+        working-directory: tool/e2e
+        run: |
+          npm install --no-audit --no-fund --silent
+          npm install --no-audit --no-fund --silent playwright@1.49.0
+          npx playwright install --with-deps chromium
+      - name: Run the Chrome E2E
+        working-directory: tool/e2e
+        run: node chrome.mjs http://127.0.0.1:8099
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-e2e-shots
+          path: tool/e2e/shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ── 5. Rules deploy (manual only, and only after the emulator passed) ────
+  deploy-rules:
+    name: Deploy rules (manual)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: rules
+    if: ${{ inputs.deploy_rules && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install firebase-tools
+        run: npm install --no-audit --no-fund --silent firebase-tools@^15
+      - name: Write the service account
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Deploy
+        run: npx firebase deploy --only firestore:rules,firestore:indexes --project "$PROJECT_ID" --non-interactive
+      - name: Report the local rules hash (compare with the console)
+        run: sha256sum firestore.rules

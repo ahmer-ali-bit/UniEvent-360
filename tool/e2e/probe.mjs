@@ -1,0 +1,442 @@
+// Live Firestore probe — runs the SAME queries the System Analytics screen
+// runs, against the real project, and parses the results the same way the app
+// does. Purpose: turn "KPIs · unknown — Something went wrong" into the exact
+// document/field that breaks it, automatically, from CI.
+//
+// Two layers:
+//   1. Admin SDK (service-account secret) — bypasses rules; proves data-shape
+//      and parsing errors even when rules deny the read.
+//   2. Bot account (email/password secrets) — real rules, real queries over
+//      the public REST API; reproduces exactly what the app's console shows.
+//
+// Exit code 0 = every check passed. Exit code 1 = at least one failed, and the
+// failing line names the cause (plus the index-creation URL when Firestore
+// returns one).
+//
+// Mirrors:
+//   lib/data/repositories/analytics_repository.dart          (KPIs, Months…)
+//   lib/data/repositories/system_analytics_repository.dart   (Top performers…)
+//   lib/features/analytics/logic/analytics_logic.dart        (held statuses)
+//   lib/data/models/model_utils.dart                         (Fx readers)
+import { initializeApp as initClient, deleteApp } from 'firebase/app';
+import {
+  collection,
+  collectionGroup,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getAggregateFromServer,
+  getCountFromServer,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  sum as fsSum,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
+import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import {
+  asMap,
+  check,
+  countOf,
+  fInt,
+  initAdmin,
+  parseDaily,
+  parseEvent,
+  parseUser,
+  printTable,
+} from './lib.mjs';
+
+// ---- constants copied from the Dart source ----
+const HELD = ['approved', 'postponed', 'completed'];
+const DEPARTMENTS = ['IT', 'CS', 'SE', 'AI', 'EE', 'MATH', 'PHY', 'CHEM', 'BA', 'COM', 'ECO', 'PSY', 'ENG'];
+const TRACKED = [
+  ['users', 'users'],
+  ['events', 'events'],
+  ['auditLogs', 'auditLogs'],
+  ['venues', 'venues'],
+  ['supportChats', 'supportChats'],
+  ['volunteerAssignments', 'volunteerAssignments'],
+  ['dutyLogs', 'dutyLogs'],
+];
+const PKT = 5 * 3600 * 1000;
+
+// ---- period maths copied from ReportPeriod.of / DateUtilsX ----
+const toPkt = (ms) => new Date(ms + PKT);
+const fromPkt = (y, m, d) => Date.UTC(y, m, d) - PKT;
+function monthStartMs(nowMs) {
+  const p = toPkt(nowMs);
+  return fromPkt(p.getUTCFullYear(), p.getUTCMonth(), 1);
+}
+function dayKey(ms) {
+  const p = toPkt(ms);
+  return `${p.getUTCFullYear()}${String(p.getUTCMonth() + 1).padStart(2, '0')}${String(p.getUTCDate()).padStart(2, '0')}`;
+}
+function monthKey(ms) {
+  const p = toPkt(ms);
+  return `${p.getUTCFullYear()}${String(p.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+function lastMonths(nowMs, n = 12) {
+  const p = toPkt(nowMs);
+  return Array.from({ length: n }, (_, i) =>
+    monthKey(fromPkt(p.getUTCFullYear(), p.getUTCMonth() - (n - 1 - i), 1)),
+  );
+}
+function lastDays(nowMs, n = 14) {
+  const p = toPkt(nowMs);
+  return Array.from({ length: n }, (_, i) =>
+    dayKey(fromPkt(p.getUTCFullYear(), p.getUTCMonth(), p.getUTCDate() - (n - 1 - i))),
+  );
+}
+
+// -------------------------------------------------------------------------
+// Layer 1 — Admin SDK: bypasses rules, validates every document's shape.
+// -------------------------------------------------------------------------
+async function adminProbe(items) {
+  const { db } = initAdmin();
+  const nowMs = Date.now();
+  const startTs = Timestamp.fromMillis(monthStartMs(nowMs));
+  const nowTs = Timestamp.fromMillis(nowMs);
+  const held = () =>
+    db
+      .collection('events')
+      .where('status', 'in', HELD)
+      .where('startAt', '>=', startTs)
+      .where('startAt', '<', nowTs);
+
+  await check(items, '[admin] events parse (held, this period)', async () => {
+    const s = await held().get();
+    const bad = [];
+    for (const d of s.docs) {
+      try {
+        parseEvent(d.id, d.data());
+      } catch (e) {
+        bad.push(`${d.id}: ${e.message}`);
+      }
+    }
+    if (bad.length) throw new Error(bad.slice(0, 5).join(' | '));
+    return `${s.size} held events parse cleanly`;
+  });
+
+  await check(items, '[admin] events.counters is a map (all events)', async () => {
+    const s = await db.collection('events').select('counters').get();
+    const bad = s.docs.filter((d) => {
+      const c = d.get('counters');
+      return c != null && (typeof c !== 'object' || Array.isArray(c));
+    });
+    if (bad.length) {
+      throw new Error(
+        `${bad.length} events have a non-map counters (${bad.slice(0, 5).map((d) => d.id).join(', ')})`,
+      );
+    }
+    return `${s.size} events OK`;
+  });
+
+  await check(items, '[admin] events.startAt is a Timestamp (fromMap requires it)', async () => {
+    const s = await db.collection('events').select('startAt').get();
+    const bad = s.docs.filter((d) => {
+      const v = d.get('startAt');
+      return !(v && typeof v.toDate === 'function');
+    });
+    if (bad.length) {
+      throw new Error(
+        `${bad.length} events without a Timestamp startAt: ${bad.slice(0, 5).map((d) => d.id).join(', ')}`,
+      );
+    }
+    return `${s.size} events OK`;
+  });
+
+  await check(items, '[admin] events.status are known enum values', async () => {
+    const known = new Set(['draft', 'pending', 'approved', 'rejected', 'postponed', 'cancelled', 'completed']);
+    const s = await db.collection('events').select('status').get();
+    const odd = s.docs.filter((d) => !known.has(d.get('status')));
+    if (odd.length) {
+      const values = [...new Set(odd.map((d) => JSON.stringify(d.get('status'))))].join(', ');
+      throw new Error(`${odd.length} events with an unknown status: ${values}`);
+    }
+    return `${s.size} events OK`;
+  });
+
+  await check(items, '[admin] events.level are known enum values (non-fatal)', async () => {
+    const known = new Set(['university', 'faculty', 'department']);
+    const s = await db.collection('events').select('level').get();
+    const odd = s.docs.filter((d) => {
+      const v = d.get('level');
+      return v != null && !known.has(v);
+    });
+    if (odd.length) {
+      return `${odd.length} events have level=${JSON.stringify(odd[0].get('level'))} (app falls back)`;
+    }
+    return `${s.size} events OK`;
+  });
+
+  await check(items, '[admin] users parse (all)', async () => {
+    const s = await db.collection('users').get();
+    const bad = [];
+    for (const d of s.docs) {
+      try {
+        parseUser(d.id, d.data());
+      } catch (e) {
+        bad.push(`${d.id}: ${e.message}`);
+      }
+    }
+    if (bad.length) throw new Error(bad.slice(0, 5).join(' | '));
+    return `${s.size} users parse cleanly`;
+  });
+
+  await check(items, '[admin] stats docs parse (all)', async () => {
+    const s = await db.collection('stats').get();
+    const bad = [];
+    for (const d of s.docs) {
+      try {
+        parseDaily(d.id, d.data());
+      } catch (e) {
+        bad.push(`${d.id}: ${e.message}`);
+      }
+    }
+    if (bad.length) throw new Error(bad.slice(0, 5).join(' | '));
+    return `${s.size} stats docs parse cleanly`;
+  });
+
+  await check(items, '[admin] collection counts + stats/global', async () => {
+    const out = [];
+    for (const [name, path] of TRACKED) out.push(`${name}=${await countOf(db.collection(path))}`);
+    const g = await db.doc('stats/global').get();
+    out.push(`stats/global=${g.exists ? `users:${fInt(g.get('totalUsers'))}` : 'missing'}`);
+    return out.join(' ');
+  });
+}
+
+// -------------------------------------------------------------------------
+// Layer 2 — Bot account: real rules, real queries, real parsing.
+// -------------------------------------------------------------------------
+async function clientProbe(projectId, items, label) {
+  const cfg = {
+    projectId,
+    apiKey: process.env.E2E_API_KEY,
+    authDomain: process.env.E2E_AUTH_DOMAIN || `${projectId}.firebaseapp.com`,
+  };
+  const app = initClient(cfg, `${label}-${Date.now()}`);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  try {
+    await signInWithEmailAndPassword(auth, process.env.E2E_BOT_EMAIL, process.env.E2E_BOT_PASSWORD);
+    items.push({ name: `[${label}] sign in`, ok: true, ms: 0, detail: `${process.env.E2E_BOT_EMAIL} (uid ${auth.currentUser?.uid})` });
+
+    const nowMs = Date.now();
+    const startTs = Timestamp.fromMillis(monthStartMs(nowMs));
+    const nowTs = Timestamp.fromMillis(nowMs);
+    const uid = auth.currentUser.uid;
+    const heldQuery = () =>
+      query(
+        collection(db, 'events'),
+        where('status', 'in', HELD),
+        where('startAt', '>=', startTs),
+        where('startAt', '<', nowTs),
+      );
+
+    // ---- KPIs ----
+    await check(items, `[${label}] KPIs · events count()`, async () => {
+      const s = await getCountFromServer(heldQuery());
+      return `${s.data().count} held events`;
+    });
+    for (const field of ['counters.bookings', 'counters.scanned', 'counters.ratingSum', 'counters.ratingCount']) {
+      await check(items, `[${label}] KPIs · sum(${field})`, async () => {
+        const s = await getAggregateFromServer(heldQuery(), { v: fsSum(field) });
+        return `sum=${s.data().v ?? 0}`;
+      });
+    }
+    for (const [i, t] of [startTs, nowTs].entries()) {
+      await check(items, `[${label}] KPIs · users before point ${i}`, async () => {
+        const s = await getCountFromServer(query(collection(db, 'users'), where('createdAt', '<', t)));
+        return `${s.data().count} users`;
+      });
+    }
+    await check(items, `[${label}] KPIs · days of stats (+ DailyStats.fromMap)`, async () => {
+      const keys = lastMonths(nowMs);
+      const s = await getDocs(
+        query(collection(db, 'stats'), where('date', '>=', `${keys.at(-1)}01`), where('date', '<=', `${keys.at(-1)}31`)),
+      );
+      const parsed = s.docs.map((d) => parseDaily(d.id, d.data()));
+      const empty = parsed.filter((p) => !p.date);
+      if (empty.length) throw new Error(`${empty.length} stats docs without a parsable date`);
+      return `${parsed.length} daily docs`;
+    });
+    for (const code of DEPARTMENTS.slice(0, 3)) {
+      await check(items, `[${label}] KPIs · dept ${code} count`, async () => {
+        const s = await getCountFromServer(
+          query(
+            collection(db, 'events'),
+            where('status', 'in', HELD),
+            where('departmentCode', '==', code),
+            where('startAt', '>=', startTs),
+            where('startAt', '<', nowTs),
+          ),
+        );
+        return `${s.data().count} events`;
+      });
+    }
+    for (const row of ['faculty', 'university']) {
+      await check(items, `[${label}] KPIs · level=${row} count`, async () => {
+        const s = await getCountFromServer(
+          query(
+            collection(db, 'events'),
+            where('status', 'in', HELD),
+            where('level', '==', row),
+            where('startAt', '>=', startTs),
+            where('startAt', '<', nowTs),
+          ),
+        );
+        return `${s.data().count} events`;
+      });
+    }
+
+    // ---- Months (rollups + daily docs) ----
+    await check(items, `[${label}] Months · stats (month) rollups`, async () => {
+      const keys = lastMonths(nowMs);
+      const done = keys.slice(0, -1);
+      const s = await getDocs(
+        query(collection(db, 'stats'), where('month', '>=', done[0]), where('month', '<=', done.at(-1))),
+      );
+      const bad = s.docs.filter((d) => d.data().month !== d.id.replace('monthly_', ''));
+      return `${s.size} rollups, ${bad.length} mismatched ids`;
+    });
+
+    // ---- Active users / Departments tab ----
+    await check(items, `[${label}] Active users · count(lastLoginAt>=now-24h)`, async () => {
+      const s = await getCountFromServer(
+        query(collection(db, 'users'), where('lastLoginAt', '>=', Timestamp.fromMillis(nowMs - 24 * 3600 * 1000))),
+      );
+      return `${s.data().count} active in 24h`;
+    });
+    await check(items, `[${label}] Departments · count(users.departmentCode)`, async () => {
+      const s = await getCountFromServer(query(collection(db, 'users'), where('departmentCode', '==', 'IT')));
+      return `${s.data().count} IT users`;
+    });
+
+    // ---- Top performers ----
+    await check(items, `[${label}] Top performers · events orderBy counters.bookings`, async () => {
+      const s = await getDocs(
+        query(collection(db, 'events'), where('status', 'in', HELD), orderBy('counters.bookings', 'desc'), limit(10)),
+      );
+      const events = s.docs.map((d) => parseEvent(d.id, d.data()));
+      return `${events.length} candidates, top=${events[0]?.counters.bookings ?? 0}`;
+    });
+    await check(items, `[${label}] Top performers · users where managerId == me`, async () => {
+      const s = await getDocs(query(collection(db, 'users'), where('managerId', '==', uid)));
+      return `${s.size} managed organizers`;
+    });
+    await check(items, `[${label}] Top performers · users by documentId`, async () => {
+      const s = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', [uid])));
+      return `${s.size} users`;
+    });
+    await check(items, `[${label}] Top performers · eventLiveStats get`, async () => {
+      const s = await getDocs(
+        query(collection(db, 'events'), where('status', 'in', HELD), orderBy('counters.bookings', 'desc'), limit(1)),
+      );
+      if (s.empty) return 'no events to check';
+      const live = await getDoc(doc(db, 'events', s.docs[0].id, 'stats', 'live'));
+      return live.exists() ? 'live stats readable' : 'live doc missing (app falls back to 0)';
+    });
+    await check(items, `[${label}] Top performers · attendees`, async () => {
+      const s = await getDocs(
+        query(
+          collection(db, 'users'),
+          where('role', 'in', ['student', 'volunteer']),
+          where('isActive', '==', true),
+          orderBy('eventsAttended', 'desc'),
+          limit(3),
+        ),
+      );
+      const users = s.docs.map((d) => parseUser(d.id, d.data()));
+      return `${users.length} attendees, top=${users[0]?.eventsAttended ?? 0}`;
+    });
+
+    // ---- Reported questions (collection group) ----
+    await check(items, `[${label}] Reported · collectionGroup questions`, async () => {
+      const s = await getCountFromServer(query(collectionGroup(db, 'questions'), where('reportCount', '>=', 3)));
+      return `${s.data().count} reported questions`;
+    });
+
+    // ---- Firebase usage tab ----
+    for (const [name, path] of TRACKED) {
+      await check(items, `[${label}] Firebase · count(${name})`, async () => {
+        const s = await getCountFromServer(collection(db, path));
+        return `${s.data().count} docs`;
+      });
+    }
+    await check(items, `[${label}] Firebase · stats/global`, async () => {
+      const s = await getDoc(doc(db, 'stats', 'global'));
+      if (!s.exists()) return 'missing (app falls back to zeros)';
+      asMap(s.data(), 'stats/global');
+      return `totalUsers=${fInt(s.data().totalUsers)}`;
+    });
+    await check(items, `[${label}] Firebase · sum(events.counters.scanned)`, async () => {
+      const s = await getAggregateFromServer(collection(db, 'events'), { v: fsSum('counters.scanned') });
+      return `sum=${s.data().v ?? 0}`;
+    });
+    await check(items, `[${label}] Firebase · last 14 daily docs`, async () => {
+      const keys = lastDays(nowMs);
+      const s = await getDocs(
+        query(collection(db, 'stats'), where('date', '>=', keys[0]), where('date', '<=', keys.at(-1))),
+      );
+      return `${s.size} daily docs`;
+    });
+
+    await signOut(auth);
+  } finally {
+    await deleteApp(app);
+  }
+}
+
+// -------------------------------------------------------------------------
+async function main() {
+  const items = [];
+  const projectId = process.env.E2E_PROJECT_ID || 'unievent360-ahmer';
+  const label = process.env.E2E_LABEL || 'bot';
+
+  const haveServiceAccount =
+    (process.env.FIREBASE_SERVICE_ACCOUNT ?? '').trim().startsWith('{') ||
+    Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS);
+  if (haveServiceAccount) {
+    try {
+      await adminProbe(items);
+    } catch (e) {
+      items.push({ name: '[admin] probe crashed', ok: false, ms: 0, detail: String(e?.message ?? e) });
+    }
+  } else {
+    items.push({ name: '[admin] probe', ok: true, ms: 0, detail: 'skipped — no service account' });
+  }
+
+  const haveBot =
+    process.env.E2E_API_KEY && process.env.E2E_BOT_EMAIL && process.env.E2E_BOT_PASSWORD;
+  if (haveBot) {
+    try {
+      await clientProbe(projectId, items, label);
+    } catch (e) {
+      items.push({
+        name: `[${label}] client probe crashed`,
+        ok: false,
+        ms: 0,
+        detail: `${e?.code ?? ''} ${e?.message ?? e}`.trim(),
+      });
+    }
+  } else {
+    items.push({
+      name: `[${label}] client probe`,
+      ok: true,
+      ms: 0,
+      detail: 'skipped — E2E_API_KEY / E2E_BOT_EMAIL / E2E_BOT_PASSWORD not all set',
+    });
+  }
+
+  const failed = printTable(items, `Live Firestore probe — ${projectId}`);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error('probe crashed:', e);
+  process.exit(1);
+});
