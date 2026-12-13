@@ -52,6 +52,19 @@ If neither is possible, leave deploy to me only when the Firebase-side
 “Ruleset is too complex” limit is fixed — the probe and the Chrome E2E work
 without any rules deploy.
 
+### Is one secret enough?
+
+**Yes, for the real question.** The probe has two layers:
+
+| Layer | Needs | What it finds |
+| --- | --- | --- |
+| Admin SDK | only `FIREBASE_SERVICE_ACCOUNT` | the **exact document + field** that breaks the app (this is what makes `unknown` show up) |
+| Bot account | + `E2E_BOT_EMAIL` / `E2E_BOT_PASSWORD` | whether a **rule** rejects a query the admin layer could read |
+
+So with only the service-account key you already get the answer to “why does
+System Analytics fail”. Add the bot later if the admin layer comes back clean
+and the failure is therefore a permissions problem.
+
 ## 2. `E2E_BOT_EMAIL`
 
 Any address that is not a real student and not your admin login. Nothing is

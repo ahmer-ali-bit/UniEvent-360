@@ -37,6 +37,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { writeFileSync } from 'node:fs';
 import {
   asMap,
   check,
@@ -47,6 +48,7 @@ import {
   parseEvent,
   parseUser,
   printTable,
+  writeJson,
 } from './lib.mjs';
 
 // ---- constants copied from the Dart source ----
@@ -462,6 +464,45 @@ async function main() {
   }
 
   const failed = printTable(items, `Live Firestore probe — ${projectId}`);
+
+  // The sandbox cannot download Actions logs (the token gets 403 and the log
+  // endpoint answers with an empty body), so the result is written three ways:
+  //   1. probe-report.txt  — uploaded as an artifact
+  //   2. failing lines     — echoed as ::error:: so they appear as annotations
+  //   3. GITHUB_STEP_SUMMARY — visible on the run page without any download
+  const lines = items.map((i) =>
+    `${i.ok ? 'PASS' : 'FAIL'}\t${i.name}\t${i.ms}ms\t${i.detail}${i.fix ? `\tfix: ${i.fix}` : ''}`,
+  );
+  const report = [
+    `Live Firestore probe — ${projectId}`,
+    new Date().toISOString(),
+    `node ${process.version}`,
+    '',
+    ...lines,
+    '',
+    `${items.length - failed} passed, ${failed} failed`,
+  ].join('\n');
+  writeJson('probe-report.json', { projectId, at: new Date().toISOString(), items });
+  try {
+    writeFileSync('probe-report.txt', report);
+  } catch {
+    /* non-fatal */
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      writeFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `### Live Firestore probe — \`${projectId}\`\n\n\`\`\`\n${report}\n\`\`\`\n`,
+        { flag: 'a' },
+      );
+    } catch {
+      /* non-fatal */
+    }
+  }
+  for (const i of items.filter((x) => !x.ok)) {
+    const msg = `${i.name}: ${i.detail}`.replace(/::/g, '#').slice(0, 900);
+    console.error(`::error title=probe ${i.name}::${msg}`);
+  }
   process.exit(failed ? 1 : 0);
 }
 

@@ -173,14 +173,22 @@ jobs:
         if: steps.check.outputs.ok == 'true'
         continue-on-error: true
         run: node deploy_rules.mjs --check
-      - name: Upload the probe log
+      - name: Upload the probe report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-probe-log
-          path: tool/e2e/*.log
+          name: live-probe-report
+          path: |
+            tool/e2e/probe-report.txt
+            tool/e2e/probe-report.json
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
+      - name: Print the report in the run summary
+        if: always()
+        run: |
+          for f in probe-report.txt; do
+            [ -f "$f" ] && cat "$f"
+          done
 
   # ── 4. Chrome E2E with screenshots ───────────────────────────────────────
   chrome:
