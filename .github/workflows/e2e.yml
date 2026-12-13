@@ -12,7 +12,9 @@ name: E2E · Live project
 #   E2E_BOT_PASSWORD           QA bot password (8+ characters)
 #   E2E_FIREBASE_OPTIONS_DART  copy of lib/firebase_options.dart (Chrome build)
 #
-# No repo variables are needed: a job runs when its secret exists.
+# No repo variables are needed. Secrets are only read in `env:` blocks (never in
+# an `if:`, which GitHub does not allow), so a missing secret makes a step fail
+# with a clear message instead of the job silently skipping.
 on:
   workflow_dispatch:
     inputs:
@@ -83,7 +85,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [rules, parsers]
-    if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     defaults:
       run:
         working-directory: tool/e2e
@@ -91,21 +92,28 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
       E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
-      E2E_PROJECT_ID: ${{ env.PROJECT_ID }}
+      E2E_PROJECT_ID: unievent360-ahmer
       E2E_FIREBASE_OPTIONS_DART: ${{ secrets.E2E_FIREBASE_OPTIONS_DART }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund --silent
-      - name: Install the real firebase_options.dart (git-ignored)
+      - name: Check the secrets exist
         run: |
-          if [ -z "${E2E_FIREBASE_OPTIONS_DART:-}" ]; then
-            echo "::error::E2E_FIREBASE_OPTIONS_DART secret is not set"
+          missing=""
+          [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ] && missing="$missing FIREBASE_SERVICE_ACCOUNT"
+          [ -z "${E2E_BOT_EMAIL:-}" ] && missing="$missing E2E_BOT_EMAIL"
+          [ -z "${E2E_BOT_PASSWORD:-}" ] && missing="$missing E2E_BOT_PASSWORD"
+          [ -z "${E2E_FIREBASE_OPTIONS_DART:-}" ] && missing="$missing E2E_FIREBASE_OPTIONS_DART"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets (Settings → Secrets and variables → Actions):$missing — see tool/e2e/SETUP.md"
             exit 1
           fi
-          printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
+          echo "all four secrets are present"
+      - run: npm install --no-audit --no-fund --silent
+      - name: Install the real firebase_options.dart (git-ignored)
+        run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
       - name: Create / repair the QA bot account
         run: node bot.mjs
       - name: Probe every System Analytics query (bot's real rules)
@@ -130,7 +138,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: [rules, parsers]
-    if: ${{ inputs.run_chrome && secrets.E2E_FIREBASE_OPTIONS_DART != '' && secrets.E2E_BOT_EMAIL != '' }}
+    if: ${{ inputs.run_chrome }}
     env:
       E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
       E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
@@ -145,6 +153,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check the secrets exist
+        run: |
+          missing=""
+          [ -z "${E2E_FIREBASE_OPTIONS_DART:-}" ] && missing="$missing E2E_FIREBASE_OPTIONS_DART"
+          [ -z "${E2E_BOT_EMAIL:-}" ] && missing="$missing E2E_BOT_EMAIL"
+          [ -z "${E2E_BOT_PASSWORD:-}" ] && missing="$missing E2E_BOT_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets:$missing — see tool/e2e/SETUP.md"
+            exit 1
+          fi
       - name: Install firebase_options.dart (git-ignored)
         run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
       # The app reads apiKey/authDomain from this file at build time and
@@ -153,7 +171,6 @@ jobs:
       - name: Point the web build at the real project
         working-directory: tool/e2e
         run: |
-          mkdir -p shared
           node -e "
             import('./web_options.mjs').then(m => {
               const cfg = m.readWebConfig('../../lib/firebase_options.dart');
@@ -163,7 +180,7 @@ jobs:
           "
       - run: flutter pub get
       - name: Build the web app
-        run: flutter build web --release --no-tree-shake-icons
+        run: flutter build web --release --no-tree-shake-icons --base-href /
       - name: Serve it
         run: |
           cd build/web
@@ -194,7 +211,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: rules
-    if: ${{ inputs.deploy_rules && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    if: ${{ inputs.deploy_rules }}
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
     steps:
@@ -202,6 +219,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check the secret exists
+        run: |
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set — see tool/e2e/SETUP.md"
+            exit 1
+          fi
       - name: Install firebase-tools
         run: npm install --no-audit --no-fund --silent firebase-tools@^15
       - name: Write the service account
@@ -209,6 +232,6 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
       - name: Deploy
-        run: npx firebase deploy --only firestore:rules,firestore:indexes --project "$PROJECT_ID" --non-interactive
+        run: npx firebase deploy --only firestore:rules,firestore:indexes --project unievent360-ahmer --non-interactive
       - name: Report the local rules hash (compare with the console)
         run: sha256sum firestore.rules
