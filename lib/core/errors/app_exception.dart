@@ -34,6 +34,11 @@ class AppException implements Exception {
     "You don't have permission to do this.",
   );
 
+  /// Includes [cause] so a mapped-once-then-mapped-again error still shows
+  /// what actually went wrong. Every logger in this app prints errors through
+  /// toString(), so without this the real Firebase/Dart error is invisible.
   @override
-  String toString() => 'AppException($code): $message';
+  String toString() => cause == null
+      ? 'AppException($code): $message'
+      : 'AppException($code): $message <- $cause';
 }
