@@ -37,6 +37,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { Timestamp as AdminTimestamp } from 'firebase-admin/firestore';
 import { writeFileSync } from 'node:fs';
 import {
   asMap,
@@ -101,8 +102,11 @@ function lastDays(nowMs, n = 14) {
 async function adminProbe(items) {
   const { db } = initAdmin();
   const nowMs = Date.now();
-  const startTs = Timestamp.fromMillis(monthStartMs(nowMs));
-  const nowTs = Timestamp.fromMillis(nowMs);
+  // The Admin SDK rejects a client-SDK Timestamp ("doesn't match the expected
+  // instance — same NPM package"), so this layer uses AdminTimestamp. The two
+  // classes are separate even though both are called Timestamp.
+  const startTs = AdminTimestamp.fromMillis(monthStartMs(nowMs));
+  const nowTs = AdminTimestamp.fromMillis(nowMs);
   const held = () =>
     db
       .collection('events')

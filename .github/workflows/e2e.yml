@@ -79,16 +79,22 @@ jobs:
   parsers:
     name: Probe parser self-test
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tool/e2e
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm install --no-audit --no-fund --silent
       - name: Probe parsers mirror the app (Fx)
         run: node tool/e2e/parse.test.mjs
       - name: The Chrome build picks the WEB app config, not Android/iOS
         run: node tool/e2e/web_options.test.mjs
+      - name: Probe uses admin types with the admin SDK
+        run: node tool/e2e/probe_imports.test.mjs
 
   # ── 3. Live probe: the real project, the bot's real permissions ───────────
   live-probe:
