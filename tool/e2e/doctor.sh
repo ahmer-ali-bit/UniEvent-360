@@ -68,3 +68,6 @@ if [ "$fail" -ne 0 ]; then
 fi
 echo "Result: READY — files are in place. Add the secrets, then run the"
 echo "        'E2E · Live project' workflow from the Actions tab."
+echo
+echo "Validate firebase_options.dart before pasting it as a secret:"
+echo "  node tool/e2e/web_options.mjs lib/firebase_options.dart"
