@@ -214,12 +214,14 @@ jobs:
       # (the console key may lack the permission) is a warning, never a failed
       # run, and the message says exactly what to grant.
       - name: Create the missing composite indexes
-        if: steps.check.outputs.ok == 'true'
+        # !cancelled() (not success()): this must still run when the probe
+        # failed because of the very index it is about to create.
+        if: ${{ !cancelled() && steps.check.outputs.ok == 'true' }}
         continue-on-error: true
         run: node deploy_rules.mjs --indexes
 
       - name: Deployability check (compile only, never release)
-        if: steps.check.outputs.ok == 'true'
+        if: ${{ !cancelled() && steps.check.outputs.ok == 'true' }}
         continue-on-error: true
         run: node deploy_rules.mjs --check
 
