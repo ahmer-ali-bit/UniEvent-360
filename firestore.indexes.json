@@ -72,6 +72,10 @@
     {"collectionGroup": "events", "queryScope": "COLLECTION", "fields": [{"fieldPath": "category", "order": "ASCENDING"}, {"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "startAt", "order": "ASCENDING"}]},
     {"collectionGroup": "bookings", "queryScope": "COLLECTION", "fields": [{"fieldPath": "organizerId", "order": "ASCENDING"}, {"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "refund.processedAt", "order": "ASCENDING"}]},
     {"collectionGroup": "events", "queryScope": "COLLECTION", "fields": [{"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "counters.bookings", "order": "DESCENDING"}]},
+    {"collectionGroup": "events", "queryScope": "COLLECTION", "fields": [{"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "startAt", "order": "ASCENDING"}, {"fieldPath": "counters.bookings", "order": "ASCENDING"}, {"fieldPath": "__name__", "order": "ASCENDING"}]},
+    {"collectionGroup": "events", "queryScope": "COLLECTION", "fields": [{"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "startAt", "order": "ASCENDING"}, {"fieldPath": "counters.scanned", "order": "ASCENDING"}, {"fieldPath": "__name__", "order": "ASCENDING"}]},
+    {"collectionGroup": "events", "queryScope": "COLLECTION", "fields": [{"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "startAt", "order": "ASCENDING"}, {"fieldPath": "counters.ratingSum", "order": "ASCENDING"}, {"fieldPath": "__name__", "order": "ASCENDING"}]},
+    {"collectionGroup": "events", "queryScope": "COLLECTION", "fields": [{"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "startAt", "order": "ASCENDING"}, {"fieldPath": "counters.ratingCount", "order": "ASCENDING"}, {"fieldPath": "__name__", "order": "ASCENDING"}]},
     {"collectionGroup": "bookings", "queryScope": "COLLECTION", "fields": [{"fieldPath": "organizerId", "order": "ASCENDING"}, {"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "paymentMode", "order": "ASCENDING"}]}
   ],
   "fieldOverrides": [

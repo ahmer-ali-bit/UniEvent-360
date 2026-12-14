@@ -381,12 +381,28 @@ async function clientProbe(projectId, items, label) {
       const s = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', [uid])));
       return `${s.size} users`;
     });
-    await check(items, `[${label}] Top performers · eventLiveStats get`, async () => {
+    // Mirrors SystemAnalyticsRepository.top(): the app reads live stats ONLY
+    // for events whose organizer the viewer manages (M31 + privacy #11). Reading
+    // an arbitrary event's counters is denied by design, so doing that here
+    // would report a rule as broken when the app never makes that read.
+    await check(items, `[${label}] Top performers · eventLiveStats (managed only)`, async () => {
+      const mine = new Set([
+        uid,
+        ...(await getDocs(query(collection(db, 'users'), where('managerId', '==', uid)))).docs.map(
+          (d) => d.id,
+        ),
+      ]);
       const s = await getDocs(
-        query(collection(db, 'events'), where('status', 'in', HELD), orderBy('counters.bookings', 'desc'), limit(1)),
+        query(
+          collection(db, 'events'),
+          where('status', 'in', HELD),
+          orderBy('counters.bookings', 'desc'),
+          limit(10),
+        ),
       );
-      if (s.empty) return 'no events to check';
-      const live = await getDoc(doc(db, 'events', s.docs[0].id, 'stats', 'live'));
+      const managed = s.docs.filter((d) => mine.has(d.data().organizerId));
+      if (!managed.length) return 'no managed events: the app reads nothing here (same as the app)';
+      const live = await getDoc(doc(db, 'events', managed[0].id, 'stats', 'live'));
       return live.exists() ? 'live stats readable' : 'live doc missing (app falls back to 0)';
     });
     await check(items, `[${label}] Top performers · attendees`, async () => {
