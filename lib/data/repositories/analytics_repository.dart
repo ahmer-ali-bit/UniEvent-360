@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide count, sum;
-import 'package:cloud_firestore/cloud_firestore.dart' as fs show count, sum;
 
 import '../../core/constants/enums.dart';
 import '../../core/constants/event_categories.dart';
@@ -10,12 +9,13 @@ import '../../features/analytics/logic/analytics_logic.dart';
 import '../../features/reports/logic/report_logic.dart';
 import '../models/analytics_models.dart';
 import '../models/event_sub_models.dart';
+import '../models/model_utils.dart';
 import '../models/stats_models.dart';
 import 'base_repository.dart';
 import 'organizer_scope.dart';
 
-/// M28 — university-wide admin analytics from `count()` / `sum()`
-/// aggregates and `stats/daily_*` docs (Spark friendly, no full scans).
+/// M28 — university-wide admin analytics from server-side `count()`
+/// aggregates, the events' `counters.*` and `stats/daily_*` docs.
 /// Results are cached for 10 minutes.
 class AnalyticsRepository extends BaseRepository {
   AnalyticsRepository({super.firestore, DateTime Function()? clock})
@@ -69,23 +69,36 @@ class AnalyticsRepository extends BaseRepository {
         .where('startAt', isLessThan: Timestamp.fromDate(stop));
   }
 
+  /// Fetches the held events and totals their counters here.
+  ///
+  /// This used to be four `sum()` aggregates. A sum() implies an index on the
+  /// summed field, so it needed one composite index per counter
+  /// (`status, startAt, counters.X, __name__`); without them Firestore answered
+  /// `failed-precondition — The query requires an index`, which the app showed
+  /// as the "unknown" KPI error. This needs only the `status, startAt` index the
+  /// project already has, and it is bounded by [AnalyticsLogic.scanCap] docs.
   Future<EventAgg> _events(DateTime a, DateTime b) async {
     final q = _held(a, b);
     if (q == null) return EventAgg.zero;
-    // One field per aggregate: a multi-field sum needs a composite index.
-    final r = await Future.wait([
-      q.aggregate(fs.count(), fs.sum('counters.bookings')).get(),
-      q.aggregate(fs.sum('counters.scanned')).get(),
-      q.aggregate(fs.sum('counters.ratingSum')).get(),
-      q.aggregate(fs.sum('counters.ratingCount')).get(),
-    ]);
-    int sum(int i, String f) => (r[i].getSum('counters.$f') ?? 0).round();
+    final s = await q.limit(AnalyticsLogic.scanCap).get();
+    var bookings = 0;
+    var scanned = 0;
+    var ratingSum = 0;
+    var ratingCount = 0;
+    for (final d in s.docs) {
+      final c = d.data()['counters'];
+      if (c is! Map) continue;
+      bookings += Fx.integer(c['bookings']);
+      scanned += Fx.integer(c['scanned']);
+      ratingSum += Fx.integer(c['ratingSum']);
+      ratingCount += Fx.integer(c['ratingCount']);
+    }
     return EventAgg(
-      count: r[0].count ?? 0,
-      bookings: sum(0, 'bookings'),
-      scanned: sum(1, 'scanned'),
-      ratingSum: sum(2, 'ratingSum'),
-      ratingCount: sum(3, 'ratingCount'),
+      count: s.docs.length,
+      bookings: bookings,
+      scanned: scanned,
+      ratingSum: ratingSum,
+      ratingCount: ratingCount,
     );
   }
 

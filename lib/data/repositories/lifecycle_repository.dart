@@ -1,5 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart' hide count;
-import 'package:cloud_firestore/cloud_firestore.dart' as fs show count, sum;
+import 'package:cloud_firestore/cloud_firestore.dart' hide count, sum;
 import 'package:flutter/foundation.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -7,6 +6,7 @@ import '../../core/constants/enums.dart';
 import '../../core/constants/firestore_paths.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/logger.dart';
+import '../../features/analytics/logic/analytics_logic.dart';
 import '../../features/events/logic/event_form_logic.dart';
 import '../../features/inventory/logic/inventory_logic.dart';
 import '../../features/lifecycle/logic/lifecycle_logic.dart';
@@ -323,19 +323,25 @@ class LifecycleRepository extends BaseRepository {
   /// Confirmed bookings (+ money) and live payments still verifying.
   Future<CancelImpact> impact(EventModel e) => safeCall(() async {
     final r = await Future.wait([
+      // sum() implies an index on `total`; totalling the picked field in Dart
+      // needs only the organizerId, eventId, status index. See AnalyticsLogic.
       _bookingsOf(e)
           .where('status', isEqualTo: BookingStatus.confirmed.value)
-          .aggregate(fs.count(), fs.sum('total'))
+          .limit(AnalyticsLogic.scanCap)
           .get(),
       _bookingsOf(
         e,
       ).where('status', isEqualTo: BookingStatus.pending.value).count().get(),
     ]);
-    final paid = r[0];
-    final pending = r[1];
+    final paid = r[0] as QuerySnapshot<Map<String, dynamic>>;
+    final pending = r[1] as AggregateQuerySnapshot;
+    var amount = 0;
+    for (final d in paid.docs) {
+      amount += Fx.integer(d.data()['total']);
+    }
     return CancelImpact(
-      bookings: paid.count ?? 0,
-      amount: (paid.getSum('total') ?? 0).round(),
+      bookings: paid.docs.length,
+      amount: amount,
       pending: pending.count ?? 0,
     );
   });

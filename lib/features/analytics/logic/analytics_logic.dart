@@ -182,6 +182,14 @@ enum InsightKind { peak, growth, drop, top }
 abstract final class AnalyticsLogic {
   static const maxBuckets = 31;
   static const maxDays = 366;
+
+  /// Documents per event query when counters are totalled in Dart.
+  ///
+  /// The KPI totals pick only `counters.*` and add them up client-side, so no
+  /// `sum()` — and therefore no per-counter composite index — is needed. Held
+  /// events in one period are a few dozen; the cap only stops a pathological
+  /// project from streaming tens of thousands of docs.
+  static const scanCap = 5000;
   static const growthPoints = 6;
   static const departmentRows = 6;
 
