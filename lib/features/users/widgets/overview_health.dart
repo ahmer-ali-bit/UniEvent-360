@@ -543,14 +543,15 @@ class WorkflowPipelineCard extends StatelessWidget {
             style: AppTextStyles.caption.copyWith(color: p.textSecondary),
           ),
           AppSpacing.v16,
-          if (empty)
-            _pipelineEmpty(context)
-          else
-            LayoutBuilder(
-              builder: (context, c) => c.maxWidth >= 640
-                  ? _pipelineRow(context)
-                  : _pipelineGrid(context),
-            ),
+          LayoutBuilder(
+            builder: (context, c) => c.maxWidth >= 640
+                ? _pipelineRow(context)
+                : _pipelineGrid(context),
+          ),
+          if (empty) ...[
+            AppSpacing.v12,
+            _pipelineEmpty(context),
+          ],
         ],
       ),
     );
@@ -558,32 +559,17 @@ class WorkflowPipelineCard extends StatelessWidget {
 
   Widget _pipelineEmpty(BuildContext context) {
     final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: p.surfaceVariant.withValues(alpha: 0.5),
-        borderRadius: AppRadius.brMd,
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.hourglass_empty_rounded,
-            size: 26,
-            color: p.textHint,
-          ),
-          AppSpacing.v8,
-          Text(
-            'No events in the pipeline yet.',
-            style: AppTextStyles.bodyMedium.copyWith(color: p.textSecondary),
-          ),
-          AppSpacing.v4,
-          Text(
-            'Organizers create events; they appear here from Draft onwards.',
-            textAlign: TextAlign.center,
+    return Row(
+      children: [
+        Icon(Icons.info_outline_rounded, size: 16, color: p.textHint),
+        AppSpacing.h8,
+        Expanded(
+          child: Text(
+            'Queue counts are not measured in this environment.',
             style: AppTextStyles.caption.copyWith(color: p.textHint),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

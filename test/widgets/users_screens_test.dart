@@ -266,10 +266,7 @@ void main() {
           size: size,
           inFrame: frame,
         );
-        expect(find.text('Role Distribution'), findsOneWidget);
-        expect(find.text('Users'), findsWidgets);
-
-        // The hero states the verdict in words, not just a status word.
+        // Above the fold on both sizes: the hero and the pipeline.
         expect(find.text('SYSTEM HEALTH'), findsOneWidget);
         expect(find.text('All systems healthy'), findsOneWidget);
         expect(find.text('No incidents'), findsOneWidget);
@@ -279,15 +276,31 @@ void main() {
           expect(find.text(label), findsOneWidget, reason: label);
         }
 
-        // The workflow strip is the operator's queue view.
+        // The workflow strip is the operator's queue view, and it always
+        // shows the full pipeline even when the counts are not measured.
         expect(find.text('Event Workflow'), findsOneWidget);
         expect(find.text('Waiting approval'), findsOneWidget);
         expect(find.text('Live now'), findsOneWidget);
+        expect(find.text('Support queue'), findsOneWidget);
 
+        // The header is the first child of the lazy list, so check its avatar
+        // before scrolling away (a scrolled-off child is disposed).
         expect(
           find.byTooltip('My profile'),
           frame ? findsNothing : findsOneWidget,
         );
+
+        // Role Distribution sits below the pipeline, so a phone only builds it
+        // once it is scrolled into view (the page is a lazy ListView).
+        await tester.scrollUntilVisible(
+          find.text('Role Distribution'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await settle(tester, 4);
+        expect(find.text('Role Distribution'), findsOneWidget);
+        expect(find.text('Users'), findsWidgets);
+
         await tester.scrollUntilVisible(
           find.text('Recent Audit Logs'),
           300,
