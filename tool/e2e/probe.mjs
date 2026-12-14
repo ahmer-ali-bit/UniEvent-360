@@ -26,13 +26,11 @@ import {
   documentId,
   getDoc,
   getDocs,
-  getAggregateFromServer,
   getCountFromServer,
   getFirestore,
   limit,
   orderBy,
   query,
-  sum as fsSum,
   Timestamp,
   where,
 } from 'firebase/firestore';
@@ -291,12 +289,20 @@ async function clientProbe(projectId, items, label) {
       const s = await getCountFromServer(heldQuery());
       return `${s.data().count} held events`;
     });
-    for (const field of ['counters.bookings', 'counters.scanned', 'counters.ratingSum', 'counters.ratingCount']) {
-      await check(items, `[${label}] KPIs · sum(${field})`, async () => {
-        const s = await getAggregateFromServer(heldQuery(), { v: fsSum(field) });
-        return `sum=${s.data().v ?? 0}`;
-      });
-    }
+    // The app no longer uses sum(): a sum implies an index on the summed field,
+    // which this project does not have. It reads the held events and totals the
+    // counters itself, so that is what has to be exercised here.
+    await check(items, `[${label}] KPIs · counters of the held events (Dart total)`, async () => {
+      const s = await getDocs(heldQuery());
+      const totals = { bookings: 0, scanned: 0, ratingSum: 0, ratingCount: 0 };
+      for (const d of s.docs) {
+        const c = d.get('counters');
+        if (c && typeof c === 'object') {
+          for (const k of Object.keys(totals)) totals[k] += Number(c[k] ?? 0) || 0;
+        }
+      }
+      return `${s.docs.length} events · bookings=${totals.bookings} scanned=${totals.scanned} ratingSum=${totals.ratingSum} ratingCount=${totals.ratingCount}`;
+    });
     for (const [i, t] of [startTs, nowTs].entries()) {
       await check(items, `[${label}] KPIs · users before point ${i}`, async () => {
         const s = await getCountFromServer(query(collection(db, 'users'), where('createdAt', '<', t)));
@@ -445,9 +451,11 @@ async function clientProbe(projectId, items, label) {
       asMap(s.data(), 'stats/global');
       return `totalUsers=${fInt(s.data().totalUsers)}`;
     });
-    await check(items, `[${label}] Firebase · sum(events.counters.scanned)`, async () => {
-      const s = await getAggregateFromServer(collection(db, 'events'), { v: fsSum('counters.scanned') });
-      return `sum=${s.data().v ?? 0}`;
+    await check(items, `[${label}] Firebase · events.counters.scanned (Dart total)`, async () => {
+      const s = await getDocs(collection(db, 'events'));
+      let total = 0;
+      for (const d of s.docs) total += Number(d.get('counters')?.scanned ?? 0) || 0;
+      return `scanned=${total}`;
     });
     await check(items, `[${label}] Firebase · last 14 daily docs`, async () => {
       const keys = lastDays(nowMs);
