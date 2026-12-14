@@ -16,14 +16,11 @@ import '../features/users/logic/user_admin_logic.dart';
 /// two stats docs and 5 audit logs → about 18 reads per refresh.
 class SuperOverviewProvider extends ChangeNotifier {
   SuperOverviewProvider({
-    required AdminUserRepository? users,
-    required StatsRepository stats,
-    ApprovalRepository? approvals,
+    required this._users,
+    required this._stats,
+    this._approvals,
     DateTime Function()? clock,
-  }) : _users = users,
-       _stats = stats,
-       _approvals = approvals,
-       _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now;
 
   final AdminUserRepository? _users;
   final StatsRepository _stats;
