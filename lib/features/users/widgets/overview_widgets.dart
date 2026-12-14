@@ -11,15 +11,12 @@ import '../../../core/utils/extensions.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/models/audit_log_model.dart';
-import '../../analytics/logic/system_analytics_logic.dart';
-import '../../analytics/widgets/system_analytics_widgets.dart' show QuotaChip;
 import '../logic/user_admin_logic.dart';
 
 /// Card title row used by every Overview card.
 class _CardTitle extends StatelessWidget {
-  const _CardTitle(this.title, {this.icon, this.color, this.trailing});
+  const _CardTitle(this.title, {this.color, this.trailing});
   final String title;
-  final IconData? icon;
   final Color? color;
   final Widget? trailing;
 
@@ -28,10 +25,6 @@ class _CardTitle extends StatelessWidget {
     final p = context.palette;
     return Row(
       children: [
-        if (icon != null) ...[
-          Icon(icon, size: 22, color: color ?? AppColors.primary),
-          AppSpacing.h8,
-        ],
         Expanded(
           child: Text(
             title,
@@ -42,157 +35,6 @@ class _CardTitle extends StatelessWidget {
         ),
         ?trailing,
       ],
-    );
-  }
-}
-
-/// ✨ Gradient "System Health" card: status pill pulses, numbers count up.
-class SystemHealthCard extends StatelessWidget {
-  const SystemHealthCard({
-    super.key,
-    required this.level,
-    required this.users,
-    required this.events,
-    required this.revenue,
-    required this.activeToday,
-  });
-
-  final HealthLevel level;
-  final int users;
-  final int events;
-  final int revenue;
-  final int activeToday;
-
-  @override
-  Widget build(BuildContext context) {
-    final ok = level == HealthLevel.optimal;
-    final metrics = [
-      (Icons.groups_rounded, users, 'Users', Formatters.compact),
-      (Icons.event_available_rounded, events, 'Events', Formatters.compact),
-      (Icons.payments_rounded, revenue, 'Revenue', Formatters.currencyCompact),
-      (Icons.bolt_rounded, activeToday, 'Active today', Formatters.compact),
-    ];
-    Widget metric(int i) {
-      final (icon, value, label, fmt) = metrics[i];
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: Colors.white, size: 30),
-          AppSpacing.h8,
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: AnimatedCount(
-                    value: value,
-                    formatter: (v) => fmt(v.round()),
-                    style: AppTextStyles.h2.copyWith(color: Colors.white),
-                  ),
-                ),
-                Text(
-                  label,
-                  style: AppTextStyles.caption.copyWith(
-                    color: Colors.white.withValues(alpha: 0.85),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ).staggered(i);
-    }
-
-    Widget pill = Icon(
-      ok ? Icons.check_circle_rounded : Icons.error_rounded,
-      color: ok ? const Color(0xFF4ADE80) : const Color(0xFFFBBF24),
-      size: 24,
-    );
-    if (!AppMotion.reduced(context)) {
-      pill = pill
-          .animate(onPlay: (c) => c.repeat(reverse: true))
-          .scaleXY(end: 1.15, duration: 1200.ms, curve: Curves.easeInOut);
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: AppRadius.brXl,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.3),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'System Health: ',
-                  style: AppTextStyles.h3.copyWith(color: Colors.white),
-                ),
-                pill,
-                AppSpacing.h4,
-                Text(
-                  level.label,
-                  style: AppTextStyles.h3.copyWith(
-                    color: ok
-                        ? const Color(0xFF4ADE80)
-                        : const Color(0xFFFBBF24),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          AppSpacing.v20,
-          LayoutBuilder(
-            builder: (context, c) {
-              if (c.maxWidth < 520) {
-                return Column(
-                  children: [
-                    for (final row in [
-                      [0, 1],
-                      [2, 3],
-                    ]) ...[
-                      Row(
-                        children: [
-                          for (final i in row) Expanded(child: metric(i)),
-                        ],
-                      ),
-                      if (row.first == 0) AppSpacing.v16,
-                    ],
-                  ],
-                );
-              }
-              return IntrinsicHeight(
-                child: Row(
-                  children: [
-                    for (var i = 0; i < metrics.length; i++) ...[
-                      if (i > 0)
-                        VerticalDivider(
-                          color: Colors.white.withValues(alpha: 0.25),
-                          width: AppSpacing.xxl,
-                        ),
-                      Expanded(child: Center(child: metric(i))),
-                    ],
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
-      ),
     );
   }
 }
@@ -217,95 +59,6 @@ class RoleDistributionCard extends StatelessWidget {
             color: RoleBadge.colorFor(r.value),
           ),
       ],
-    );
-  }
-}
-
-/// Spark plan card: estimated storage + today's writes, the overall
-/// status and a link to the full M31 Firebase tab.
-class FirebaseUsageCard extends StatelessWidget {
-  const FirebaseUsageCard({
-    super.key,
-    required this.storageMb,
-    required this.writesToday,
-    required this.level,
-    required this.onDetails,
-    required this.onOpenConsole,
-  });
-
-  final double storageMb;
-  final int writesToday;
-  final QuotaLevel level;
-  final VoidCallback onDetails;
-  final VoidCallback? onOpenConsole;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    Widget bar(String label, double value, double max, String trailing) =>
-        TweenAnimationBuilder<double>(
-          tween: Tween(end: value),
-          duration: AppMotion.of(context, AppMotion.slow),
-          curve: AppMotion.emphasized,
-          builder: (context, v, _) => LabeledProgressBar(
-            label: label,
-            value: v,
-            max: max,
-            trailing: trailing,
-          ),
-        );
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _CardTitle(
-            'Firebase Usage',
-            icon: Icons.local_fire_department_rounded,
-            color: AppColors.accent,
-            trailing: QuotaChip(level: level, short: true),
-          ),
-          AppSpacing.v16,
-          bar(
-            'Writes today (estimated)',
-            writesToday.toDouble(),
-            OverviewLogic.sparkWritesPerDay.toDouble(),
-            '${Formatters.compact(writesToday)} / '
-                '${Formatters.compact(OverviewLogic.sparkWritesPerDay)}',
-          ),
-          AppSpacing.v8,
-          bar(
-            'Storage (estimated)',
-            storageMb,
-            OverviewLogic.sparkStorageMb,
-            '${OverviewLogic.mb(storageMb)} / 1 GB',
-          ),
-          AppSpacing.v8,
-          Text(
-            'Free: ${Formatters.compact(OverviewLogic.sparkReadsPerDay)} '
-            'reads + ${Formatters.compact(OverviewLogic.sparkWritesPerDay)} '
-            'writes per day',
-            style: AppTextStyles.caption.copyWith(color: p.textSecondary),
-          ),
-          AppSpacing.v8,
-          Wrap(
-            spacing: AppSpacing.sm,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TextButton.icon(
-                onPressed: onDetails,
-                icon: const Icon(Icons.insights_rounded, size: 18),
-                label: const Text('View details'),
-              ),
-              TextButton.icon(
-                onPressed: onOpenConsole,
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: const Text('Firebase Console'),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

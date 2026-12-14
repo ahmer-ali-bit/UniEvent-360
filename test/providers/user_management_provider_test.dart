@@ -4,6 +4,7 @@ import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/constants/firestore_paths.dart';
 import 'package:unievent_360/core/errors/app_exception.dart';
 import 'package:unievent_360/data/repositories/admin_user_repository.dart';
+import 'package:unievent_360/data/repositories/approval_repository.dart';
 import 'package:unievent_360/data/repositories/stats_repository.dart';
 import 'package:unievent_360/features/users/logic/user_admin_logic.dart';
 import 'package:unievent_360/providers/auth_provider.dart';
@@ -195,5 +196,44 @@ void main() {
     expect(o.totalEvents, 12);
     expect(o.revenue, 6000);
     expect(o.storageMb, greaterThan(0));
+
+    // Without an approvals repository the workflow strip is "not measured",
+    // never a false zero.
+    expect(o.hasWorkflow, isFalse);
+    expect(o.pendingEvents, 0);
+    expect(o.snapshotAt, now);
+  });
+
+  test('the workflow strip counts the real queues', () async {
+    // Only the fields the counts read: `status` for the queue, `endAt` for
+    // "live now". Keeping them minimal means the test fails if the provider
+    // ever starts needing something else silently.
+    Future<void> event(String id, EventStatus status) => db
+        .doc(FirestorePaths.event(id))
+        .set({
+          'status': status.value,
+          'organizerId': 'or',
+          'endAt': now.add(const Duration(days: 5)),
+        });
+    await event('p1', EventStatus.pending);
+    await event('p2', EventStatus.pending);
+    await event('a1', EventStatus.approved);
+    await event('d1', EventStatus.draft);
+
+    final o = SuperOverviewProvider(
+      users: repo,
+      stats: StatsRepository(firestore: db),
+      approvals: ApprovalRepository(
+        firestore: db,
+        stats: StatsRepository(firestore: db),
+      ),
+      clock: () => now,
+    );
+    await o.load();
+
+    expect(o.hasWorkflow, isTrue);
+    expect(o.pendingEvents, 2, reason: 'two events wait for a decision');
+    expect(o.liveEvents, 1, reason: 'approved and not ended');
+    expect(o.changeRequests, 0, reason: 'no postpone/cancel requested');
   });
 }
