@@ -216,6 +216,8 @@ class _SettingsViewState extends State<_SettingsView> {
     );
     return SettingsSection(
       title: 'Payment mode',
+      icon: Icons.credit_card_rounded,
+      subtitle: 'Real money or test payments for the whole platform.',
       critical: true,
       child: wide
           ? IntrinsicHeight(
@@ -242,6 +244,8 @@ class _SettingsViewState extends State<_SettingsView> {
 
   Widget _platform(SettingsEditorProvider p) => SettingsSection(
     title: 'Platform controls',
+    icon: Icons.toggle_on_rounded,
+    subtitle: 'Who can sign up and use the app right now.',
     child: SettingsGrid(
       columns: 2,
       children: [
@@ -267,6 +271,8 @@ class _SettingsViewState extends State<_SettingsView> {
 
   Widget _limits(SettingsEditorProvider p) => SettingsSection(
     title: 'Limits',
+    icon: Icons.speed_rounded,
+    subtitle: 'The bounds every event and booking is held to.',
     child: SettingsGrid(
       children: [
         for (final f in SettingField.values)
@@ -283,6 +289,8 @@ class _SettingsViewState extends State<_SettingsView> {
 
   Widget _alerts(SettingsEditorProvider p) => SettingsSection(
     title: 'Notifications',
+    icon: Icons.notifications_active_outlined,
+    subtitle: 'Who gets told when something needs a decision.',
     child: SettingToggle(
       title: 'Critical alerts to Super Admins',
       description:
@@ -297,6 +305,8 @@ class _SettingsViewState extends State<_SettingsView> {
     final pal = context.palette;
     return SettingsSection(
       title: 'Reports',
+      icon: Icons.file_download_outlined,
+      subtitle: 'Revenue, events, users, volunteers and the audit trail.',
       child: Semantics(
         button: true,
         label: 'Export Reports',
@@ -348,7 +358,11 @@ class _SettingsViewState extends State<_SettingsView> {
     );
   }
 
-  List<Widget> _banners(SettingsEditorProvider p, AppSettings saved) {
+  List<Widget> _banners(
+    SettingsEditorProvider p,
+    AppSettings saved, {
+    bool showSaved = true,
+  }) {
     final pal = context.palette;
     return [
       Container(
@@ -394,51 +408,15 @@ class _SettingsViewState extends State<_SettingsView> {
           onAction: p.discard,
         ),
       ],
-      if (saved.updatedAt case final at?) ...[
+      if (showSaved && saved.updatedAt != null) ...[
         AppSpacing.v8,
         Text(
-          'Last saved ${Formatters.friendlyDateTime(at)}',
+          'Last saved ${Formatters.friendlyDateTime(saved.updatedAt!)}',
           textAlign: TextAlign.center,
           style: AppTextStyles.caption.copyWith(color: pal.textHint),
         ),
       ],
     ];
-  }
-
-  Widget _heading() {
-    final pal = context.palette;
-    return Row(
-      children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.primary, AppColors.roleSuperAdmin],
-            ),
-            borderRadius: AppRadius.brMd,
-          ),
-          child: const Icon(Icons.tune_rounded, color: Colors.white),
-        ),
-        AppSpacing.h16,
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'System Settings',
-                style: AppTextStyles.h1.copyWith(color: pal.textPrimary),
-              ),
-              AppSpacing.v4,
-              Text(
-                'Payment mode, platform controls, limits and alerts',
-                style: AppTextStyles.body.copyWith(color: pal.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 
   @override
@@ -488,10 +466,16 @@ class _SettingsViewState extends State<_SettingsView> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (wide) ...[
-                              _heading().fadeInUp(),
-                              AppSpacing.v20,
+                              SettingsHero(
+                                mode: p.base.paymentMode,
+                                maintenance: p.base.maintenanceMode,
+                                registrationOpen: p.base.registrationOpen,
+                                savedAt: p.base.updatedAt,
+                                unsaved: p.changes.length,
+                              ).fadeInUp(),
+                              AppSpacing.v16,
                             ],
-                            ..._banners(p, p.base),
+                            ..._banners(p, p.base, showSaved: !wide),
                             for (final (i, s) in sections.indexed) ...[
                               AppSpacing.v16,
                               s.staggered(i + 1),
