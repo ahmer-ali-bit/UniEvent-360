@@ -110,7 +110,7 @@ class _OverviewView extends StatelessWidget {
 
         final hero = SystemHealthHero(
           level: HealthLevel.of(alerts),
-          metrics: _metrics(o),
+          metrics: _metrics(context, o),
           attention: [for (final a in alerts) if (!a.isInfo) a.title],
           generatedAt: o.snapshotAt,
           onRefresh: () => o.load(force: true),
@@ -323,7 +323,8 @@ class _OverviewView extends StatelessWidget {
   }
 
   /// The four headline numbers. Labels stay short so the hero never wraps.
-  List<HealthMetric> _metrics(SuperOverviewProvider o) => [
+  /// [context] is threaded in because two of them navigate.
+  List<HealthMetric> _metrics(BuildContext context, SuperOverviewProvider o) => [
     HealthMetric(
       icon: Icons.groups_rounded,
       label: 'Users',

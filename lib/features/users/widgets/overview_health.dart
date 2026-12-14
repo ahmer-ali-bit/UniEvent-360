@@ -594,7 +594,7 @@ class WorkflowPipelineCard extends StatelessWidget {
         children: [
           for (var i = 0; i < stages.length; i++) ...[
             if (i > 0) const _StageConnector(),
-            Expanded(child: _stageTile(stages[i], index: i)),
+            Expanded(child: _stageTile(context, stages[i], index: i)),
           ],
         ],
       ),
@@ -612,7 +612,7 @@ class WorkflowPipelineCard extends StatelessWidget {
               children: [
                 for (final (i, s) in row.indexed) ...[
                   if (i > 0) AppSpacing.h12,
-                  Expanded(child: _stageTile(s, index: r * 2 + i)),
+                  Expanded(child: _stageTile(context, s, index: r * 2 + i)),
                 ],
               ],
             ),
@@ -622,7 +622,7 @@ class WorkflowPipelineCard extends StatelessWidget {
     );
   }
 
-  Widget _stageTile(WorkflowStage s, {required int index}) {
+  Widget _stageTile(BuildContext context, WorkflowStage s, {required int index}) {
     final p = context.palette;
     final highlight = s.alert && s.count > 0;
     return AppPressable(
