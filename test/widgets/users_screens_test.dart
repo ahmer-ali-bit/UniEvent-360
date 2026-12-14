@@ -290,6 +290,17 @@ void main() {
           frame ? findsNothing : findsOneWidget,
         );
 
+        // Everything below is built lazily, so scroll each block into view
+        // instead of assuming the viewport fits it. Scroll down only, in page
+        // order: alerts, roles, then the audit log and the actions.
+        await tester.scrollUntilVisible(
+          find.text('Critical Alerts'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await settle(tester, 4);
+        expect(find.textContaining('All clear'), findsOneWidget);
+
         // Role Distribution sits below the pipeline, so a phone only builds it
         // once it is scrolled into view (the page is a lazy ListView).
         await tester.scrollUntilVisible(
@@ -307,11 +318,19 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await settle(tester, 4);
+
+        // The actions and the Firebase strip are the last blocks of the page.
+        await tester.scrollUntilVisible(
+          find.text('Firebase Spark'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await settle(tester, 4);
         expect(find.text('Quick Actions'), findsOneWidget);
         expect(find.text('Create Admin'), findsOneWidget);
-        expect(find.textContaining('All clear'), findsOneWidget);
         // Firebase is a strip on this page, not a card.
         expect(find.text('Firebase Spark'), findsOneWidget);
+        expect(find.textContaining('Writes'), findsWidgets);
         await finish(tester);
       });
     }
