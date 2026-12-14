@@ -11,14 +11,12 @@ import '../../../core/utils/extensions.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/models/audit_log_model.dart';
-import '../../analytics/logic/system_analytics_logic.dart';
 import '../logic/user_admin_logic.dart';
 
 /// Card title row used by every Overview card.
 class _CardTitle extends StatelessWidget {
-  const _CardTitle(this.title, {this.icon, this.color, this.trailing});
+  const _CardTitle(this.title, {this.color, this.trailing});
   final String title;
-  final IconData? icon;
   final Color? color;
   final Widget? trailing;
 
@@ -27,10 +25,6 @@ class _CardTitle extends StatelessWidget {
     final p = context.palette;
     return Row(
       children: [
-        if (icon != null) ...[
-          Icon(icon, size: 22, color: color ?? AppColors.primary),
-          AppSpacing.h8,
-        ],
         Expanded(
           child: Text(
             title,

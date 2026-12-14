@@ -253,14 +253,14 @@ class SystemHealthHero extends StatelessWidget {
   Widget _metrics(BuildContext context) {
     return LayoutBuilder(
       builder: (context, c) {
-        // Two columns on a phone, four on anything tablet-width and up. The
-        // dividers only exist when there is room for them to read as structure.
-        final four = c.maxWidth >= 620;
-        final columns = four ? metrics : _chunk(metrics, 2);
-        if (!four) {
+        // Four across when there is room, otherwise 2×2. The two shapes are
+        // handled separately on purpose: a ternary between them infers Object,
+        // which is how `.indexed` ended up undefined on a List.
+        if (c.maxWidth < 620) {
+          final rows = _chunk(metrics, 2);
           return Column(
             children: [
-              for (final (r, row) in columns.indexed) ...[
+              for (final (r, row) in rows.indexed) ...[
                 if (r > 0) AppSpacing.v16,
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

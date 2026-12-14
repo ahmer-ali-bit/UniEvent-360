@@ -6,6 +6,7 @@ import '../../../core/router/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/extensions.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/clean_header.dart';
 import '../../../core/widgets/web_frame_scope.dart';
 import '../../../core/widgets/widgets.dart';
