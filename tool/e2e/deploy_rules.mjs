@@ -171,9 +171,15 @@ export async function deployIndexes({ projectId } = {}) {
     readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8'),
   );
   const token = await accessToken(sa);
+  // The Actions log body is not readable from every client, so the verdict has
+  // to travel as an annotation. `ann` keeps that in one place.
+  const ann = (level, msg, title = 'indexes') =>
+    console.log(`::${level} title=${title}::${String(msg).replace(/\r?\n/g, ' | ')}`);
   const existing = await call(token, 'GET', `projects/${project}/databases/(default)/collectionGroups/-/indexes`);
   if (!existing.ok) {
-    console.log(`indexes: cannot list (${existing.status}) — ${explain(existing.status, existing.json)}`);
+    const why = `${existing.status} — ${explain(existing.status, existing.json)}`;
+    console.log(`indexes: cannot list (${why})`);
+    ann('warning', `cannot list existing indexes: ${why}`);
     return { ok: false };
   }
   const have = new Set(
@@ -186,15 +192,31 @@ export async function deployIndexes({ projectId } = {}) {
     key: `${i.collectionGroup}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
   }));
   const missing = wanted.filter((w) => !have.has(w.key));
-  console.log(`indexes: ${have.size} live, ${wanted.length} in the repo, ${missing.length} missing`);
+  const summary = `${have.size} live, ${wanted.length} in the repo, ${missing.length} missing`;
+  console.log(`indexes: ${summary}`);
+  const results = [];
   for (const m of missing) {
     const res = await call(token, 'POST', `projects/${project}/databases/(default)/collectionGroups/${m.collectionGroup}/indexes`, {
       queryScope: m.queryScope ?? 'COLLECTION',
       fields: m.fields,
     });
-    console.log(`  create ${m.key}: ${res.ok ? 'started' : `${res.status} ${explain(res.status, res.json)}`}`);
+    // 409 = already there (a concurrent create), which is a success for us.
+    const ok = res.ok || res.status === 409;
+    const line = `${m.collectionGroup} ${(m.fields ?? []).map((f) => f.fieldPath).join('+')}: ${
+      ok ? 'building' : `${res.status} ${explain(res.status, res.json)}`
+    }`;
+    console.log(`  create ${line}`);
+    results.push({ ok, line });
   }
-  return { ok: missing.length === 0, missing: missing.length };
+  const started = results.filter((r) => r.ok).length;
+  const refused = results.filter((r) => !r.ok);
+  ann(
+    refused.length ? 'warning' : 'notice',
+    `${summary}${missing.length ? ` — ${started} started${refused.length ? `, ${refused.length} refused` : ''}` : ''}` +
+      (results.length ? ` | ${results.map((r) => r.line).join(' | ')}` : ''),
+    'index deploy',
+  );
+  return { ok: refused.length === 0, missing: missing.length, started };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
