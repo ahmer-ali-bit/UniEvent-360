@@ -16,7 +16,11 @@ import { readFileSync } from 'node:fs';
 import { createSign } from 'node:crypto';
 import { readServiceAccount } from './lib.mjs';
 
+// Two different APIs: the ruleset lives on firebaserules, indexes on firestore.
+// Using the rules host for indexes returns Google's HTML 404 page, which is
+// what the first annotation showed.
 const API = 'https://firebaserules.googleapis.com/v1';
+const FIRESTORE_API = 'https://firestore.googleapis.com/v1';
 
 /** Service-account JSON → OAuth access token (JWT bearer, no extra packages). */
 async function accessToken(sa) {
@@ -52,8 +56,8 @@ async function accessToken(sa) {
   return body.access_token;
 }
 
-async function call(token, method, path, payload) {
-  const res = await fetch(`${API}/${path}`, {
+async function call(token, method, path, payload, base = API) {
+  const res = await fetch(`${base}/${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,
@@ -175,18 +179,31 @@ export async function deployIndexes({ projectId } = {}) {
   // to travel as an annotation. `ann` keeps that in one place.
   const ann = (level, msg, title = 'indexes') =>
     console.log(`::${level} title=${title}::${String(msg).replace(/\r?\n/g, ' | ')}`);
-  const existing = await call(token, 'GET', `projects/${project}/databases/(default)/collectionGroups/-/indexes`);
-  if (!existing.ok) {
-    const why = `${existing.status} — ${explain(existing.status, existing.json)}`;
-    console.log(`indexes: cannot list (${why})`);
-    ann('warning', `cannot list existing indexes: ${why}`);
-    return { ok: false };
+  // v1 has no '-' wildcard for collectionGroups, so list one group at a time.
+  const groups = [...new Set((spec.indexes ?? []).map((i) => i.collectionGroup))];
+  const have = new Set();
+  for (const g of groups) {
+    const res = await call(
+      token,
+      'GET',
+      `projects/${project}/databases/(default)/collectionGroups/${g}/indexes`,
+      null,
+      FIRESTORE_API,
+    );
+    if (!res.ok) {
+      // 404 on a group is normal when no composite index exists there yet.
+      if (res.status === 404) continue;
+      const why = `${res.status} — ${explain(res.status, res.json)}`;
+      ann('warning', `cannot list the ${g} indexes: ${why}`);
+      return { ok: false };
+    }
+    for (const i of res.json.indexes ?? []) {
+      // Composite indexes report an id, not collectionGroup; use what we asked for.
+      have.add(
+        `${g}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
+      );
+    }
   }
-  const have = new Set(
-    (existing.json.indexes ?? []).map((i) =>
-      `${i.collectionGroup}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
-    ),
-  );
   const wanted = (spec.indexes ?? []).map((i) => ({
     ...i,
     key: `${i.collectionGroup}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
@@ -196,10 +213,13 @@ export async function deployIndexes({ projectId } = {}) {
   console.log(`indexes: ${summary}`);
   const results = [];
   for (const m of missing) {
-    const res = await call(token, 'POST', `projects/${project}/databases/(default)/collectionGroups/${m.collectionGroup}/indexes`, {
-      queryScope: m.queryScope ?? 'COLLECTION',
-      fields: m.fields,
-    });
+    const res = await call(
+      token,
+      'POST',
+      `projects/${project}/databases/(default)/collectionGroups/${m.collectionGroup}/indexes`,
+      { queryScope: m.queryScope ?? 'COLLECTION', fields: m.fields },
+      FIRESTORE_API,
+    );
     // 409 = already there (a concurrent create), which is a success for us.
     const ok = res.ok || res.status === 409;
     const line = `${m.collectionGroup} ${(m.fields ?? []).map((f) => f.fieldPath).join('+')}: ${
