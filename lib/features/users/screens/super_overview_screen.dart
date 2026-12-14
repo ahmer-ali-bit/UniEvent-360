@@ -11,6 +11,7 @@ import '../../../core/widgets/web_frame_scope.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/repositories/admin_user_repository.dart';
+import '../../../data/repositories/approval_repository.dart';
 import '../../../data/repositories/stats_repository.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/settings_provider.dart';
@@ -21,20 +22,40 @@ import '../../analytics/widgets/system_analytics_widgets.dart'
 import '../../notifications/widgets/notification_bell_button.dart';
 import '../logic/user_admin_logic.dart';
 import '../widgets/create_account_form.dart';
+import '../widgets/overview_health.dart';
 import '../widgets/overview_widgets.dart';
 
-/// M29 — Super Admin Overview (`/x/overview`): system health, role
-/// split, Spark usage, quick actions, live alerts, latest audit logs.
-/// Web: health banner over two balanced columns.
+/// M29 — Super Admin Overview (`/x/overview`).
+///
+/// Layout, top to bottom:
+///   1. System Health hero — status, four headline numbers, refresh.
+///   2. Event Workflow — the pipeline and the queues that need a decision.
+///   3. Two balanced columns — activity on the left, actions on the right.
+///
+/// A phone gets the same order, one card per row. Nothing is hidden on a
+/// phone: the workflow strip is the only place an operator sees the queue.
 class SuperOverviewScreen extends StatelessWidget {
   const SuperOverviewScreen({super.key});
 
+  /// The approvals repository is optional so the screen also renders in a
+  /// widget test (and in preview mode) where only the user + stats repos are
+  /// provided. Missing it hides nothing: the workflow strip shows zeros.
+  static ApprovalRepository? _approvals(BuildContext context) {
+    try {
+      return Provider.of<ApprovalRepository>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final approvals = _approvals(context);
     return ChangeNotifierProvider(
       create: (c) => SuperOverviewProvider(
         users: c.read<AdminUserRepository?>(),
         stats: c.read<StatsRepository>(),
+        approvals: approvals,
       )..load(),
       child: const _OverviewView(),
     );
@@ -86,26 +107,63 @@ class _OverviewView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) {
         final wide = c.maxWidth >= 900 || WebFrameScope.active(context);
-        final err = o.error;
 
-        final health = SystemHealthCard(
+        final hero = SystemHealthHero(
           level: HealthLevel.of(alerts),
-          users: o.totalUsers,
-          events: o.totalEvents,
-          revenue: o.revenue,
-          activeToday: o.activeToday,
+          metrics: _metrics(o),
+          attention: [for (final a in alerts) if (!a.isInfo) a.title],
+          generatedAt: o.snapshotAt,
+          onRefresh: () => o.load(force: true),
         );
-        final roles = RoleDistributionCard(counts: o.roleCounts);
-        final usage = FirebaseUsageCard(
-          storageMb: o.storageMb,
-          writesToday: o.writesToday,
-          level: o.quotaLevel,
-          onDetails: () => context.push(
-            '${RouteNames.systemAnalytics}?tab=${SystemTab.firebase.name}',
-          ),
-          onOpenConsole: () => openFirebaseConsole(context),
+
+        final workflow = WorkflowPipelineCard(
+          stages: [
+            WorkflowStage(
+              label: 'Waiting approval',
+              icon: Icons.fact_check_outlined,
+              count: o.pendingEvents,
+              color: AppColors.warning,
+              caption: o.pendingEvents == 0
+                  ? 'Nothing to decide'
+                  : 'Approve or reject',
+              onTap: () => context.go(RouteNames.superApprovals),
+              alert: true,
+            ),
+            WorkflowStage(
+              label: 'Change requests',
+              icon: Icons.published_with_changes_rounded,
+              count: o.changeRequests,
+              color: AppColors.accent,
+              caption: o.changeRequests == 0
+                  ? 'No postpone / cancel'
+                  : 'Postpone or cancel',
+              onTap: () => context.go(RouteNames.superApprovals),
+              alert: true,
+            ),
+            WorkflowStage(
+              label: 'Live now',
+              icon: Icons.play_circle_outline_rounded,
+              count: o.liveEvents,
+              color: AppColors.success,
+              caption: 'Approved and not ended',
+              onTap: () => context.go(RouteNames.superApprovals),
+            ),
+            WorkflowStage(
+              label: 'Support queue',
+              icon: Icons.support_agent_rounded,
+              count: o.supportWaiting,
+              color: AppColors.info,
+              caption: o.supportWaiting == 0
+                  ? 'Inbox is clear'
+                  : 'Chats waiting',
+              onTap: () => context.push(RouteNames.systemSupport),
+              alert: true,
+            ),
+          ],
+          empty: !o.hasWorkflow,
         );
-        final quick = QuickActionsCard(
+
+        final queues = QuickActionsCard(
           actions: [
             QuickAction(
               Icons.person_add_alt_1_rounded,
@@ -129,10 +187,24 @@ class _OverviewView extends StatelessWidget {
             ),
           ],
         );
+
+        // Firebase lives inside the workflow column as a quiet strip: it is
+        // context for the operator, not a headline on a super-admin page.
+        final firebase = FirebaseUsageStrip(
+          storageMb: o.storageMb,
+          writesToday: o.writesToday,
+          level: o.quotaLevel,
+          onDetails: () => context.push(
+            '${RouteNames.systemAnalytics}?tab=${SystemTab.firebase.name}',
+          ),
+          onOpenConsole: () => openFirebaseConsole(context),
+        );
+
         final alertCard = CriticalAlertsCard(
           alerts: alerts,
           onTap: (a) => _onAlert(context, a),
         );
+        final roles = RoleDistributionCard(counts: o.roleCounts);
         final audit = RecentAuditCard(
           logs: o.recent,
           onViewAll: () => context.go(RouteNames.superAudit),
@@ -147,22 +219,23 @@ class _OverviewView extends StatelessWidget {
               message: 'Live numbers appear when Firebase is connected.',
             ),
             AppSpacing.v16,
-            health,
+            hero.staggered(0),
             AppSpacing.v16,
-            quick,
+            queues.staggered(1),
           ];
-        } else if (err != null && !o.loaded) {
+        } else if (o.error != null && !o.loaded) {
           children = [
             ErrorState(
-              message: err.message,
+              message: o.error!.message,
               onRetry: () => o.load(force: true),
             ),
           ];
         } else if (!o.loaded) {
           children = [const ShimmerList(itemCount: 4, shrinkWrap: true)];
         } else if (wide) {
-          // Two balanced columns: activity on the left, actions + system
-          // status on the right — no empty gaps between uneven cards.
+          // Left: what happened and what to do about it (pipeline, alerts,
+          // logs). Right: the standing context (users, actions, quota) so the
+          // two columns end at a similar height.
           Widget column(List<Widget> cards) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -173,22 +246,27 @@ class _OverviewView extends StatelessWidget {
             ],
           );
           children = [
-            health.staggered(0),
+            hero.staggered(0),
+            AppSpacing.v16,
+            workflow.staggered(1),
             AppSpacing.v16,
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   flex: 3,
-                  child: column([audit.staggered(1), usage.staggered(3)]),
+                  child: column([
+                    alertCard.staggered(2),
+                    audit.staggered(3),
+                  ]),
                 ),
                 AppSpacing.h16,
                 Expanded(
                   flex: 2,
                   child: column([
-                    alertCard.staggered(1),
-                    quick.staggered(2),
-                    roles.staggered(3),
+                    roles.staggered(2),
+                    queues.staggered(3),
+                    firebase.staggered(4),
                   ]),
                 ),
               ],
@@ -196,17 +274,19 @@ class _OverviewView extends StatelessWidget {
           ];
         } else {
           children = [
-            health.staggered(0),
+            hero.staggered(0),
             AppSpacing.v16,
-            roles.staggered(1),
+            workflow.staggered(1),
             AppSpacing.v16,
-            usage.staggered(2),
+            alertCard.staggered(2),
             AppSpacing.v16,
-            quick.staggered(3),
+            roles.staggered(3),
             AppSpacing.v16,
-            alertCard.staggered(4),
+            audit.staggered(4),
             AppSpacing.v16,
-            audit.staggered(5),
+            queues.staggered(5),
+            AppSpacing.v16,
+            firebase.staggered(6),
           ];
         }
 
@@ -222,15 +302,15 @@ class _OverviewView extends StatelessWidget {
                 ),
                 children: [
                   // Web: the top bar has the title, bell and account menu.
-                  if (!wide) ...[
-                    const CleanHeader(
+                  if (!wide) ...const [
+                    CleanHeader(
                       main: 'Super',
                       soft: 'Admin',
                       subtitle: 'System overview',
                       actions: [NotificationBellButton(), _MeButton()],
                     ),
-                    AppSpacing.v20,
                   ],
+                  if (!wide) AppSpacing.v20,
                   ...children,
                   const SizedBox(height: AppSpacing.xxl),
                 ],
@@ -241,6 +321,45 @@ class _OverviewView extends StatelessWidget {
       },
     );
   }
+
+  /// The four headline numbers. Labels stay short so the hero never wraps.
+  List<HealthMetric> _metrics(SuperOverviewProvider o) => [
+    HealthMetric(
+      icon: Icons.groups_rounded,
+      label: 'Users',
+      value: o.totalUsers,
+      formatter: Formatters.compact,
+      caption: '${Formatters.compact(o.activeToday)} active today',
+      onTap: () => context.go(RouteNames.superUsers),
+    ),
+    HealthMetric(
+      icon: Icons.event_available_rounded,
+      label: 'Events',
+      value: o.totalEvents,
+      formatter: Formatters.compact,
+      caption: '${Formatters.compact(o.liveEvents)} live now',
+    ),
+    HealthMetric(
+      icon: Icons.payments_rounded,
+      label: 'Revenue',
+      value: o.revenue,
+      formatter: Formatters.currencyCompact,
+      caption: 'Live + cash, all time',
+    ),
+    HealthMetric(
+      icon: Icons.pending_actions_rounded,
+      label: 'To review',
+      value: o.pendingEvents + o.changeRequests,
+      formatter: (v) => Formatters.number(v.round()),
+      caption: o.pendingEvents + o.changeRequests == 0
+          ? 'Nothing waiting'
+          : 'Approve or reject',
+      accent: o.pendingEvents + o.changeRequests > 0
+          ? const Color(0xFFFBBF24)
+          : null,
+      onTap: () => context.go(RouteNames.superApprovals),
+    ),
+  ];
 }
 
 /// Own avatar → My Profile (settings, sign out).

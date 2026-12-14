@@ -268,7 +268,22 @@ void main() {
         );
         expect(find.text('Role Distribution'), findsOneWidget);
         expect(find.text('Users'), findsWidgets);
-        expect(find.text('Optimal'), findsOneWidget);
+
+        // The hero states the verdict in words, not just a status word.
+        expect(find.text('SYSTEM HEALTH'), findsOneWidget);
+        expect(find.text('All systems healthy'), findsOneWidget);
+        expect(find.text('No incidents'), findsOneWidget);
+
+        // Metric labels are upper-case in the hero.
+        for (final label in ['USERS', 'EVENTS', 'REVENUE', 'TO REVIEW']) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+
+        // The workflow strip is the operator's queue view.
+        expect(find.text('Event Workflow'), findsOneWidget);
+        expect(find.text('Waiting approval'), findsOneWidget);
+        expect(find.text('Live now'), findsOneWidget);
+
         expect(
           find.byTooltip('My profile'),
           frame ? findsNothing : findsOneWidget,
@@ -282,6 +297,8 @@ void main() {
         expect(find.text('Quick Actions'), findsOneWidget);
         expect(find.text('Create Admin'), findsOneWidget);
         expect(find.textContaining('All clear'), findsOneWidget);
+        // Firebase is a strip on this page, not a card.
+        expect(find.text('Firebase Spark'), findsOneWidget);
         await finish(tester);
       });
     }
