@@ -96,6 +96,8 @@ jobs:
         run: node web_options.test.mjs
       - name: Probe uses admin types with the admin SDK
         run: node probe_imports.test.mjs
+      - name: The admin app is initialised once
+        run: node init_admin.test.mjs
 
   # ── 3. Live probe: the real project, the bot's real permissions ───────────
   live-probe:
