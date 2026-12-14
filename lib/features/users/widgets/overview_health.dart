@@ -738,14 +738,14 @@ class FirebaseUsageStrip extends StatelessWidget {
 
   Color get _color => switch (level) {
     QuotaLevel.ok => AppColors.success,
-    QuotaLevel.watch => AppColors.warning,
-    QuotaLevel.critical => AppColors.error,
+    QuotaLevel.warning => AppColors.warning,
+    QuotaLevel.over => AppColors.error,
   };
 
   String get _verdict => switch (level) {
     QuotaLevel.ok => 'Comfortable',
-    QuotaLevel.watch => 'Watch the writes',
-    QuotaLevel.critical => 'Close to the free limit',
+    QuotaLevel.warning => 'Watch the writes',
+    QuotaLevel.over => 'Close to the free limit',
   };
 
   @override
