@@ -36,7 +36,12 @@ import {
   Timestamp,
   where,
 } from 'firebase/firestore';
-import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
 import { Timestamp as AdminTimestamp } from 'firebase-admin/firestore';
 import { writeFileSync } from 'node:fs';
 import {
@@ -250,8 +255,24 @@ async function clientProbe(projectId, items, label) {
   const auth = getAuth(app);
   const db = getFirestore(app);
   try {
-    await signInWithEmailAndPassword(auth, process.env.E2E_BOT_EMAIL, process.env.E2E_BOT_PASSWORD);
-    items.push({ name: `[${label}] sign in`, ok: true, ms: 0, detail: `${process.env.E2E_BOT_EMAIL} (uid ${auth.currentUser?.uid})` });
+    // The service account alone can sign the bot in: it mints a custom token
+    // for the uid, so no password has to be stored in GitHub.
+    const botEmail = process.env.E2E_BOT_EMAIL ?? '';
+    const botPassword = process.env.E2E_BOT_PASSWORD ?? '';
+    const botUid = process.env.E2E_BOT_UID ?? '';
+    let how;
+    if (botEmail && botPassword) {
+      await signInWithEmailAndPassword(auth, botEmail, botPassword);
+      how = `password as ${botEmail}`;
+    } else if (botUid) {
+      const { auth: adminAuth } = initAdmin();
+      const token = await adminAuth.createCustomToken(botUid);
+      await signInWithCustomToken(auth, token);
+      how = `custom token for uid ${botUid}`;
+    } else {
+      throw new Error('no bot credentials: set E2E_BOT_EMAIL/E2E_BOT_PASSWORD or E2E_BOT_UID');
+    }
+    items.push({ name: `[${label}] sign in`, ok: true, ms: 0, detail: `${how} -> uid ${auth.currentUser?.uid}` });
 
     const nowMs = Date.now();
     const startTs = Timestamp.fromMillis(monthStartMs(nowMs));
@@ -446,7 +467,9 @@ async function main() {
   }
 
   const haveBot =
-    process.env.E2E_API_KEY && process.env.E2E_BOT_EMAIL && process.env.E2E_BOT_PASSWORD;
+    Boolean(process.env.E2E_API_KEY) &&
+    ((Boolean(process.env.E2E_BOT_EMAIL) && Boolean(process.env.E2E_BOT_PASSWORD)) ||
+      Boolean(process.env.E2E_BOT_UID));
   if (haveBot) {
     try {
       await clientProbe(projectId, items, label);
@@ -463,7 +486,7 @@ async function main() {
       name: `[${label}] client probe`,
       ok: true,
       ms: 0,
-      detail: 'skipped — E2E_API_KEY / E2E_BOT_EMAIL / E2E_BOT_PASSWORD not all set',
+      detail: 'skipped — E2E_API_KEY plus (E2E_BOT_EMAIL+E2E_BOT_PASSWORD or E2E_BOT_UID) not set',
     });
   }
 

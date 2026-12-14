@@ -110,6 +110,7 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
       E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
+      E2E_BOT_UID: ${{ secrets.E2E_BOT_UID }}
       E2E_PROJECT_ID: unievent360-ahmer
       E2E_FIREBASE_OPTIONS_DART: ${{ secrets.E2E_FIREBASE_OPTIONS_DART }}
     steps:
@@ -117,11 +118,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # The service account alone is enough to find the real cause of the
-      # "unknown" error: the Admin-SDK pass bypasses rules and parses every
-      # document exactly like the app. The bot account only adds the rules
-      # layer, so its secrets are optional. On main the service account is
-      # mandatory (the probe is the gate); on a branch it is a warning.
+
+      # The service account is the only secret this job truly needs. On main a
+      # missing one is an error (the probe is the gate); on a branch it is a
+      # warning so branches stay green while the rules tests still run.
       - name: Check the service-account secret
         id: check
         run: |
@@ -135,51 +135,83 @@ jobs:
             exit 0
           fi
           case "$FIREBASE_SERVICE_ACCOUNT" in
-            \{*) ;; # a JSON object, as it should be
+            \{*) ;;
             *)
-              echo "::error::FIREBASE_SERVICE_ACCOUNT does not start with '{' — paste the whole JSON file, not just the private key"
               echo "ok=false" >> "$GITHUB_OUTPUT"
+              echo "::error::FIREBASE_SERVICE_ACCOUNT does not start with '{' — paste the whole JSON file, not just the private key"
               exit 0
               ;;
           esac
           echo "ok=true" >> "$GITHUB_OUTPUT"
           echo "service account present ($(printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | wc -c) bytes)"
+
       - name: Fail when the live probe cannot run on main
         if: steps.check.outputs.ok != 'true' && github.ref_name == 'main'
         run: exit 1
-      - name: Check the optional bot secrets
-        id: bot
-        run: |
-          if [ -n "${E2E_BOT_EMAIL:-}" ] && [ -n "${E2E_BOT_PASSWORD:-}" ]; then
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-            echo "bot account secrets present"
-          else
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Bot-account secrets missing, so the rules layer is skipped. The Admin-SDK layer still runs and is what names the parse/type cause."
-          fi
-          if [ -n "${E2E_FIREBASE_OPTIONS_DART:-}" ] && [ -z "${E2E_API_KEY:-}" ]; then
-            API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))" 2>/dev/null || true)
-            AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))" 2>/dev/null || true)
-            if [ -n "$API_KEY" ]; then
-              echo "E2E_API_KEY=$API_KEY" >> "$GITHUB_ENV"
-              echo "E2E_AUTH_DOMAIN=$AUTH_DOMAIN" >> "$GITHUB_ENV"
-            fi
-          fi
+
       - run: npm install --no-audit --no-fund --silent
         if: steps.check.outputs.ok == 'true'
-      - name: Install the real firebase_options.dart (git-ignored)
-        if: steps.check.outputs.ok == 'true' && env.E2E_FIREBASE_OPTIONS_DART != ''
-        run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
-      - name: Create / repair the QA bot account
-        if: steps.check.outputs.ok == 'true' && steps.bot.outputs.ok == 'true'
-        run: node bot.mjs
-      - name: Probe the real project (Admin SDK always, bot when configured)
+
+      # The bot account is created from the service account alone, so the rules
+      # layer needs no password and no extra secret.
+      - name: Create the QA bot and learn its uid
+        id: bot
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          node bot.mjs 2>&1 | tee bot.log
+          UID_JSON=$(grep -o 'BOT_RESULT_JSON .*' bot.log | sed 's/BOT_RESULT_JSON //')
+          BOT_UID=$(printf '%s' "$UID_JSON" | python3 -c "import json,sys; print(json.load(sys.stdin).get('uid',''))")
+          if [ -z "$BOT_UID" ]; then
+            echo "::error::bot.mjs did not report a uid"
+            exit 1
+          fi
+          echo "uid=$BOT_UID" >> "$GITHUB_OUTPUT"
+
+      - name: Work out the bot credentials
+        id: creds
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          if [ -n "${E2E_BOT_PASSWORD:-}" ]; then
+            echo "using the password secret"
+          else
+            echo "E2E_BOT_UID=${{ steps.bot.outputs.uid }}" >> "$GITHUB_ENV"
+            echo "no password: the probe mints a custom token for ${{ steps.bot.outputs.uid }}"
+          fi
+
+      # The client SDK needs a web apiKey. It comes from the git-ignored
+      # firebase_options.dart when that secret exists, otherwise straight from
+      # the Firebase Management API with the same service account.
+      - name: Resolve the web apiKey
+        id: web
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          API_KEY=""
+          AUTH_DOMAIN=""
+          if [ -n "${E2E_FIREBASE_OPTIONS_DART:-}" ]; then
+            printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
+            API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))" 2>/dev/null || true)
+            AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))" 2>/dev/null || true)
+          fi
+          if [ -z "$API_KEY" ]; then
+            read -r API_KEY AUTH_DOMAIN <<< "$(node fetch_web_config.mjs 2>/dev/null || true)"
+          fi
+          if [ -z "$API_KEY" ]; then
+            echo "::warning::No web apiKey (no firebase_options.dart secret, Management API refused): the rules layer is skipped, the Admin-SDK layer still runs"
+          else
+            echo "E2E_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+            echo "E2E_AUTH_DOMAIN=$AUTH_DOMAIN" >> "$GITHUB_ENV"
+            echo "web config: $AUTH_DOMAIN"
+          fi
+
+      - name: Probe the real project (Admin SDK + the bot's real rules)
         if: steps.check.outputs.ok == 'true'
         run: node probe.mjs
+
       - name: Deployability check (compile only, never release)
         if: steps.check.outputs.ok == 'true'
         continue-on-error: true
         run: node deploy_rules.mjs --check
+
       - name: Upload the probe report
         if: always()
         uses: actions/upload-artifact@v4
@@ -190,6 +222,7 @@ jobs:
             tool/e2e/probe-report.json
           if-no-files-found: ignore
           retention-days: 14
+
       - name: Print the report in the run summary
         if: always()
         run: |
