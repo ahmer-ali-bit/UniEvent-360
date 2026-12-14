@@ -2,7 +2,7 @@
 // the Dart-equivalent parsers (re-exported from parsers.mjs so they stay free
 // of Firebase imports and can be unit-tested with plain node).
 import { readFileSync, writeFileSync } from 'node:fs';
-import { applicationDefault, cert, initializeApp } from 'firebase-admin/app';
+import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 
@@ -29,6 +29,19 @@ export function readServiceAccount() {
 }
 
 export function initAdmin() {
+  // Called by both the admin layer and the custom-token login. A second
+  // initializeApp with a Credential throws app/invalid-app-options
+  // ("Firebase app named [DEFAULT] already exists"), so reuse the app when the
+  // SDK already has one.
+  const existing = getApps()[0];
+  if (existing) {
+    return {
+      app: existing,
+      db: getFirestore(existing),
+      auth: getAuth(existing),
+      projectId: existing.options.projectId,
+    };
+  }
   const sa = readServiceAccount();
   const app = sa
     ? initializeApp({ credential: cert(sa), projectId: sa.project_id })

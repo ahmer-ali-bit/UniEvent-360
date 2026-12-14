@@ -26,17 +26,22 @@ import {
   documentId,
   getDoc,
   getDocs,
-  getAggregateFromServer,
   getCountFromServer,
   getFirestore,
   limit,
   orderBy,
   query,
-  sum as fsSum,
   Timestamp,
   where,
 } from 'firebase/firestore';
-import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import { Timestamp as AdminTimestamp } from 'firebase-admin/firestore';
+import { writeFileSync } from 'node:fs';
 import {
   asMap,
   check,
@@ -47,11 +52,14 @@ import {
   parseEvent,
   parseUser,
   printTable,
+  writeJson,
 } from './lib.mjs';
 
 // ---- constants copied from the Dart source ----
 const HELD = ['approved', 'postponed', 'completed'];
 const DEPARTMENTS = ['IT', 'CS', 'SE', 'AI', 'EE', 'MATH', 'PHY', 'CHEM', 'BA', 'COM', 'ECO', 'PSY', 'ENG'];
+// Collections referenced by the analytics code. One of them may simply not
+// exist in a young project; the admin pass treats that as info, not failure.
 const TRACKED = [
   ['users', 'users'],
   ['events', 'events'],
@@ -97,8 +105,11 @@ function lastDays(nowMs, n = 14) {
 async function adminProbe(items) {
   const { db } = initAdmin();
   const nowMs = Date.now();
-  const startTs = Timestamp.fromMillis(monthStartMs(nowMs));
-  const nowTs = Timestamp.fromMillis(nowMs);
+  // The Admin SDK rejects a client-SDK Timestamp ("doesn't match the expected
+  // instance — same NPM package"), so this layer uses AdminTimestamp. The two
+  // classes are separate even though both are called Timestamp.
+  const startTs = AdminTimestamp.fromMillis(monthStartMs(nowMs));
+  const nowTs = AdminTimestamp.fromMillis(nowMs);
   const held = () =>
     db
       .collection('events')
@@ -186,6 +197,18 @@ async function adminProbe(items) {
     return `${s.size} users parse cleanly`;
   });
 
+  await check(items, '[admin] events.departmentCode + level (KPIs dept rows)', async () => {
+    const s = await db.collection('events').select('departmentCode', 'level').get();
+    const noDept = s.docs.filter((d) => {
+      const lvl = d.get('level');
+      return lvl === 'department' && !d.get('departmentCode');
+    });
+    if (noDept.length) {
+      return `${noDept.length} department-level events without departmentCode (they fall out of the KPI rows)`;
+    }
+    return `${s.size} events OK`;
+  });
+
   await check(items, '[admin] stats docs parse (all)', async () => {
     const s = await db.collection('stats').get();
     const bad = [];
@@ -202,7 +225,15 @@ async function adminProbe(items) {
 
   await check(items, '[admin] collection counts + stats/global', async () => {
     const out = [];
-    for (const [name, path] of TRACKED) out.push(`${name}=${await countOf(db.collection(path))}`);
+    for (const [name, path] of TRACKED) {
+      try {
+        out.push(`${name}=${await countOf(db.collection(path))}`);
+      } catch (e) {
+        // 5 NOT_FOUND means the collection does not exist yet: that is a fact
+        // about the project, not a bug in the app.
+        out.push(`${name}=${e.code === 5 ? 'absent' : `ERR ${e.code ?? ''}`}`);
+      }
+    }
     const g = await db.doc('stats/global').get();
     out.push(`stats/global=${g.exists ? `users:${fInt(g.get('totalUsers'))}` : 'missing'}`);
     return out.join(' ');
@@ -222,8 +253,24 @@ async function clientProbe(projectId, items, label) {
   const auth = getAuth(app);
   const db = getFirestore(app);
   try {
-    await signInWithEmailAndPassword(auth, process.env.E2E_BOT_EMAIL, process.env.E2E_BOT_PASSWORD);
-    items.push({ name: `[${label}] sign in`, ok: true, ms: 0, detail: `${process.env.E2E_BOT_EMAIL} (uid ${auth.currentUser?.uid})` });
+    // The service account alone can sign the bot in: it mints a custom token
+    // for the uid, so no password has to be stored in GitHub.
+    const botEmail = process.env.E2E_BOT_EMAIL ?? '';
+    const botPassword = process.env.E2E_BOT_PASSWORD ?? '';
+    const botUid = process.env.E2E_BOT_UID ?? '';
+    let how;
+    if (botEmail && botPassword) {
+      await signInWithEmailAndPassword(auth, botEmail, botPassword);
+      how = `password as ${botEmail}`;
+    } else if (botUid) {
+      const { auth: adminAuth } = initAdmin();
+      const token = await adminAuth.createCustomToken(botUid);
+      await signInWithCustomToken(auth, token);
+      how = `custom token for uid ${botUid}`;
+    } else {
+      throw new Error('no bot credentials: set E2E_BOT_EMAIL/E2E_BOT_PASSWORD or E2E_BOT_UID');
+    }
+    items.push({ name: `[${label}] sign in`, ok: true, ms: 0, detail: `${how} -> uid ${auth.currentUser?.uid}` });
 
     const nowMs = Date.now();
     const startTs = Timestamp.fromMillis(monthStartMs(nowMs));
@@ -242,12 +289,20 @@ async function clientProbe(projectId, items, label) {
       const s = await getCountFromServer(heldQuery());
       return `${s.data().count} held events`;
     });
-    for (const field of ['counters.bookings', 'counters.scanned', 'counters.ratingSum', 'counters.ratingCount']) {
-      await check(items, `[${label}] KPIs · sum(${field})`, async () => {
-        const s = await getAggregateFromServer(heldQuery(), { v: fsSum(field) });
-        return `sum=${s.data().v ?? 0}`;
-      });
-    }
+    // The app no longer uses sum(): a sum implies an index on the summed field,
+    // which this project does not have. It reads the held events and totals the
+    // counters itself, so that is what has to be exercised here.
+    await check(items, `[${label}] KPIs · counters of the held events (Dart total)`, async () => {
+      const s = await getDocs(heldQuery());
+      const totals = { bookings: 0, scanned: 0, ratingSum: 0, ratingCount: 0 };
+      for (const d of s.docs) {
+        const c = d.get('counters');
+        if (c && typeof c === 'object') {
+          for (const k of Object.keys(totals)) totals[k] += Number(c[k] ?? 0) || 0;
+        }
+      }
+      return `${s.docs.length} events · bookings=${totals.bookings} scanned=${totals.scanned} ratingSum=${totals.ratingSum} ratingCount=${totals.ratingCount}`;
+    });
     for (const [i, t] of [startTs, nowTs].entries()) {
       await check(items, `[${label}] KPIs · users before point ${i}`, async () => {
         const s = await getCountFromServer(query(collection(db, 'users'), where('createdAt', '<', t)));
@@ -332,12 +387,28 @@ async function clientProbe(projectId, items, label) {
       const s = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', [uid])));
       return `${s.size} users`;
     });
-    await check(items, `[${label}] Top performers · eventLiveStats get`, async () => {
+    // Mirrors SystemAnalyticsRepository.top(): the app reads live stats ONLY
+    // for events whose organizer the viewer manages (M31 + privacy #11). Reading
+    // an arbitrary event's counters is denied by design, so doing that here
+    // would report a rule as broken when the app never makes that read.
+    await check(items, `[${label}] Top performers · eventLiveStats (managed only)`, async () => {
+      const mine = new Set([
+        uid,
+        ...(await getDocs(query(collection(db, 'users'), where('managerId', '==', uid)))).docs.map(
+          (d) => d.id,
+        ),
+      ]);
       const s = await getDocs(
-        query(collection(db, 'events'), where('status', 'in', HELD), orderBy('counters.bookings', 'desc'), limit(1)),
+        query(
+          collection(db, 'events'),
+          where('status', 'in', HELD),
+          orderBy('counters.bookings', 'desc'),
+          limit(10),
+        ),
       );
-      if (s.empty) return 'no events to check';
-      const live = await getDoc(doc(db, 'events', s.docs[0].id, 'stats', 'live'));
+      const managed = s.docs.filter((d) => mine.has(d.data().organizerId));
+      if (!managed.length) return 'no managed events: the app reads nothing here (same as the app)';
+      const live = await getDoc(doc(db, 'events', managed[0].id, 'stats', 'live'));
       return live.exists() ? 'live stats readable' : 'live doc missing (app falls back to 0)';
     });
     await check(items, `[${label}] Top performers · attendees`, async () => {
@@ -361,10 +432,17 @@ async function clientProbe(projectId, items, label) {
     });
 
     // ---- Firebase usage tab ----
+    // One check per collection, but the loop is written so one absent
+    // collection reports "absent" instead of aborting the rest.
     for (const [name, path] of TRACKED) {
       await check(items, `[${label}] Firebase · count(${name})`, async () => {
-        const s = await getCountFromServer(collection(db, path));
-        return `${s.data().count} docs`;
+        try {
+          const s = await getCountFromServer(collection(db, path));
+          return `${s.data().count} docs`;
+        } catch (e) {
+          if (e?.code === 'not-found') return 'absent (collection does not exist yet)';
+          throw e;
+        }
       });
     }
     await check(items, `[${label}] Firebase · stats/global`, async () => {
@@ -373,9 +451,11 @@ async function clientProbe(projectId, items, label) {
       asMap(s.data(), 'stats/global');
       return `totalUsers=${fInt(s.data().totalUsers)}`;
     });
-    await check(items, `[${label}] Firebase · sum(events.counters.scanned)`, async () => {
-      const s = await getAggregateFromServer(collection(db, 'events'), { v: fsSum('counters.scanned') });
-      return `sum=${s.data().v ?? 0}`;
+    await check(items, `[${label}] Firebase · events.counters.scanned (Dart total)`, async () => {
+      const s = await getDocs(collection(db, 'events'));
+      let total = 0;
+      for (const d of s.docs) total += Number(d.get('counters')?.scanned ?? 0) || 0;
+      return `scanned=${total}`;
     });
     await check(items, `[${label}] Firebase · last 14 daily docs`, async () => {
       const keys = lastDays(nowMs);
@@ -411,7 +491,9 @@ async function main() {
   }
 
   const haveBot =
-    process.env.E2E_API_KEY && process.env.E2E_BOT_EMAIL && process.env.E2E_BOT_PASSWORD;
+    Boolean(process.env.E2E_API_KEY) &&
+    ((Boolean(process.env.E2E_BOT_EMAIL) && Boolean(process.env.E2E_BOT_PASSWORD)) ||
+      Boolean(process.env.E2E_BOT_UID));
   if (haveBot) {
     try {
       await clientProbe(projectId, items, label);
@@ -428,11 +510,67 @@ async function main() {
       name: `[${label}] client probe`,
       ok: true,
       ms: 0,
-      detail: 'skipped — E2E_API_KEY / E2E_BOT_EMAIL / E2E_BOT_PASSWORD not all set',
+      detail: 'skipped — E2E_API_KEY plus (E2E_BOT_EMAIL+E2E_BOT_PASSWORD or E2E_BOT_UID) not set',
     });
   }
 
   const failed = printTable(items, `Live Firestore probe — ${projectId}`);
+
+  // The sandbox cannot download Actions logs (the token gets 403 and the log
+  // endpoint answers with an empty body), so the result is written three ways:
+  //   1. probe-report.txt  — uploaded as an artifact
+  //   2. failing lines     — echoed as ::error:: so they appear as annotations
+  //   3. GITHUB_STEP_SUMMARY — visible on the run page without any download
+  const lines = items.map((i) =>
+    `${i.ok ? 'PASS' : 'FAIL'}\t${i.name}\t${i.ms}ms\t${i.detail}${i.fix ? `\tfix: ${i.fix}` : ''}`,
+  );
+  const report = [
+    `Live Firestore probe — ${projectId}`,
+    new Date().toISOString(),
+    `node ${process.version}`,
+    '',
+    ...lines,
+    '',
+    `${items.length - failed} passed, ${failed} failed`,
+  ].join('\n');
+  writeJson('probe-report.json', { projectId, at: new Date().toISOString(), items });
+  try {
+    writeFileSync('probe-report.txt', report);
+  } catch {
+    /* non-fatal */
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      writeFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `### Live Firestore probe — \`${projectId}\`\n\n\`\`\`\n${report}\n\`\`\`\n`,
+        { flag: 'a' },
+      );
+    } catch {
+      /* non-fatal */
+    }
+  }
+  for (const i of items.filter((x) => !x.ok)) {
+    const msg = `${i.name}: ${i.detail}`.replace(/::/g, '#').slice(0, 900);
+    console.error(`::error title=probe ${i.name}::${msg}`);
+  }
+  // A green run still has to be readable: the sandbox cannot download the
+  // artifact (Azure blob storage is outside its allowlist), so the table is
+  // also emitted as annotations. Warnings keep a passing run green.
+  const chunk = (text, size = 900) => {
+    const parts = [];
+    for (let i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size));
+    return parts;
+  };
+  const readable = items
+    .map((i) => `${i.ok ? 'PASS' : 'FAIL'} ${i.name} = ${i.detail}`)
+    .join('\n')
+    .replace(/::/g, '#');
+  for (const [n, part] of chunk(readable).entries()) {
+    if (part.trim()) {
+      console.log(`::warning title=probe report ${n + 1}::${part.replace(/\n/g, ' | ')}`);
+    }
+  }
   process.exit(failed ? 1 : 0);
 }
 

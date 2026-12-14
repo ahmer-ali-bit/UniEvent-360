@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide count, sum;
-import 'package:cloud_firestore/cloud_firestore.dart' as fs show sum;
 
 import '../../core/constants/departments.dart';
 import '../../core/constants/enums.dart';
@@ -8,6 +7,7 @@ import '../../core/utils/logger.dart';
 import '../../features/analytics/logic/analytics_logic.dart';
 import '../../features/analytics/logic/system_analytics_logic.dart';
 import '../models/event_model.dart';
+import '../models/model_utils.dart';
 import '../models/stats_models.dart';
 import '../models/system_analytics_models.dart';
 import '../models/user_model.dart';
@@ -53,6 +53,22 @@ class SystemAnalyticsRepository extends BaseRepository {
         .where('date', isLessThanOrEqualTo: to)
         .get();
     return [for (final d in s.docs) DailyStats.fromMap(d.data(), d.id)];
+  }
+
+  /// Every event's `counters.scanned`, totalled here.
+  ///
+  /// A `sum()` aggregate implies an index on the summed field, so the quota
+  /// block answered `failed-precondition` on a project without one. Reading the
+  /// events uses Firestore's automatic single-field indexes, and the event
+  /// collection is small (tens of docs).
+  Future<int> _scannedTotal() async {
+    final s = await db.collection(FirestorePaths.events).get();
+    var total = 0;
+    for (final d in s.docs) {
+      final c = d.data()['counters'];
+      if (c is Map) total += Fx.integer(c['scanned']);
+    }
+    return total;
   }
 
   Future<MonthStats> _sumMonth(String key) async =>
@@ -214,26 +230,32 @@ class SystemAnalyticsRepository extends BaseRepository {
   static int _int(Object? v) => v is num ? v.round() : 0;
 
   /// (live + cash, sandbox) of an organizer's confirmed bookings.
+  ///
+  /// One query over the existing `organizerId, status, paymentMode` index,
+  /// split in Dart. sum() would have implied two more composite indexes
+  /// (`…, total, __name__`) and failed with failed-precondition without them.
   Future<(int, int)> _organizerMoney(String uid) async {
-    final q = db
+    final s = await db
         .collection(FirestorePaths.bookings)
         .where('organizerId', isEqualTo: uid)
-        .where('status', isEqualTo: BookingStatus.confirmed.value);
-    final r = await Future.wait([
-      q
-          .where(
-            'paymentMode',
-            whereIn: [PaymentMode.live.value, PaymentMode.offline.value],
-          )
-          .aggregate(fs.sum('total'))
-          .get(),
-      q
-          .where('paymentMode', isEqualTo: PaymentMode.sandbox.value)
-          .aggregate(fs.sum('total'))
-          .get(),
-    ]);
-    int sum(AggregateQuerySnapshot a) => (a.getSum('total') ?? 0).round();
-    return (sum(r[0]), sum(r[1]));
+        .where('status', isEqualTo: BookingStatus.confirmed.value)
+        .where(
+          'paymentMode',
+          whereIn: [PaymentMode.live.value, PaymentMode.offline.value, PaymentMode.sandbox.value],
+        )
+        .limit(AnalyticsLogic.scanCap)
+        .get();
+    var live = 0;
+    var sandbox = 0;
+    for (final d in s.docs) {
+      final m = d.data();
+      if (m['paymentMode'] == PaymentMode.sandbox.value) {
+        sandbox += Fx.integer(m['total']);
+      } else {
+        live += Fx.integer(m['total']);
+      }
+    }
+    return (live, sandbox);
   }
 
   Future<Map<String, UserModel>> _usersById(List<String> ids) async {
@@ -285,22 +307,20 @@ class SystemAnalyticsRepository extends BaseRepository {
       Future.wait([for (final c in cols) count(db.collection(c.path))]),
       _daily(keys.first, keys.last),
       db.doc(FirestorePaths.statsGlobal).get(),
-      db
-          .collection(FirestorePaths.events)
-          .aggregate(fs.sum('counters.scanned'))
-          .get(),
+      // Totalled in Dart: sum() would need an index on counters.scanned.
+      _scannedTotal(),
     ]);
     final n = r[0] as List<int>;
     final byDay = {for (final d in r[1] as List<DailyStats>) d.date: d};
     final global = GlobalStats.fromMap(
       (r[2] as DocumentSnapshot<Map<String, dynamic>>).data() ?? const {},
     );
-    final scans = (r[3] as AggregateQuerySnapshot).getSum('counters.scanned');
+    final scans = r[3] as int;
     return QuotaSnapshot(
       counts: {
         for (final (i, c) in cols.indexed) c: n[i],
         TrackedCollection.bookings: global.totalBookings,
-        TrackedCollection.scans: (scans ?? 0).round(),
+        TrackedCollection.scans: scans,
       },
       days: [for (final k in keys) byDay[k] ?? DailyStats(date: k)],
       at: _clock(),

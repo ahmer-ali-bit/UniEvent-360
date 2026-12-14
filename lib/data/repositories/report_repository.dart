@@ -1,19 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide count, sum;
-import 'package:cloud_firestore/cloud_firestore.dart' as fs show count, sum;
 
 import '../../core/constants/enums.dart';
 import '../../core/constants/firestore_paths.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/logger.dart';
+import '../../features/analytics/logic/analytics_logic.dart';
 import '../../features/reports/logic/report_logic.dart';
 import '../models/event_model.dart';
 import '../models/event_sub_models.dart';
+import '../models/model_utils.dart';
 import '../models/report_models.dart';
 import '../models/volunteer_models.dart';
 import 'base_repository.dart';
 
-/// M24 — organizer reports from Firestore `count()` / `sum()` aggregates
-/// (1 read each, Spark friendly). Results are cached for 10 minutes.
+/// M24 — organizer reports from Firestore `count()` and the bookings' money
+/// fields, totalled in Dart (Spark friendly). Cached for 10 minutes.
 class ReportRepository extends BaseRepository {
   ReportRepository({super.firestore, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -47,18 +48,27 @@ class ReportRepository extends BaseRepository {
   Query<Map<String, dynamic>> _confirmed(Query<Map<String, dynamic>> q) =>
       q.where('status', isEqualTo: BookingStatus.confirmed.value);
 
-  /// One field per aggregate: a multi-field sum needs a composite index
-  /// and skips every booking without a refund.
+  /// Totals the money fields in Dart.
+  ///
+  /// `sum('total')` implies an index on `total`, so the two aggregates needed a
+  /// composite index (`organizerId, status, total, __name__`); without it
+  /// Firestore answered `failed-precondition`, which the app showed as
+  /// "unknown". Picking the two fields and adding them here uses only the
+  /// `organizerId, status` index the code already documents, and it also counts
+  /// bookings with no refund (the old `.getSum` skipped those docs).
   Future<Money> _money(Query<Map<String, dynamic>> q) async {
-    final r = await Future.wait([
-      q.aggregate(fs.count(), fs.sum('total')).get(),
-      q.aggregate(fs.sum('refund.amount')).get(),
-    ]);
-    return Money(
-      count: r[0].count ?? 0,
-      total: (r[0].getSum('total') ?? 0).round(),
-      refunds: (r[1].getSum('refund.amount') ?? 0).round(),
-    );
+    final s = await q
+        .limit(AnalyticsLogic.scanCap)
+        .get();
+    var total = 0;
+    var refunds = 0;
+    for (final d in s.docs) {
+      final m = d.data();
+      total += Fx.integer(m['total']);
+      final refund = m['refund'];
+      if (refund is Map) refunds += Fx.integer(refund['amount']);
+    }
+    return Money(count: s.docs.length, total: total, refunds: refunds);
   }
 
   /// Index: `organizerId, status, createdAt`.

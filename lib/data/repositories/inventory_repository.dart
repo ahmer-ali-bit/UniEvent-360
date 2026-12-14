@@ -1,8 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart' hide count;
-import 'package:cloud_firestore/cloud_firestore.dart' as fs show count, sum;
+import 'package:cloud_firestore/cloud_firestore.dart' hide count, sum;
 
 import '../../core/constants/enums.dart';
 import '../../core/constants/firestore_paths.dart';
+import '../../features/analytics/logic/analytics_logic.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/id_generator.dart';
 import '../../features/booking/logic/booking_logic.dart';
@@ -11,6 +11,7 @@ import '../../features/notifications/logic/notification_logic.dart';
 import '../models/app_settings.dart';
 import '../models/audit_log_model.dart';
 import '../models/booking_models.dart';
+import '../models/model_utils.dart';
 import '../models/event_model.dart';
 import '../models/event_sub_models.dart';
 import '../models/user_model.dart';
@@ -125,14 +126,19 @@ class InventoryRepository extends BaseRepository {
   Future<BookingSummary> summary(EventModel e, BookingFilter f) => safeCall(
     () async {
       final listed = _filtered(e, f);
+      // Money is totalled in Dart: sum() implies an index on the summed field,
+      // and those indexes are missing, which turned this block into the
+      // "unknown" error. Only the filter's own index is needed now.
       if (f.showsRefunds) {
         final s = await listed
-            .aggregate(fs.count(), fs.sum('refund.amount'))
+            .limit(AnalyticsLogic.scanCap)
             .get();
-        return BookingSummary(
-          count: s.count ?? 0,
-          amount: (s.getSum('refund.amount') ?? 0).round(),
-        );
+        var refunds = 0;
+        for (final d in s.docs) {
+          final refund = d.data()['refund'];
+          if (refund is Map) refunds += Fx.integer(refund['amount']);
+        }
+        return BookingSummary(count: s.docs.length, amount: refunds);
       }
       final paid = _base(
         e,
@@ -140,14 +146,19 @@ class InventoryRepository extends BaseRepository {
       ).where('status', isEqualTo: BookingStatus.confirmed.value);
       final r = await Future.wait([
         listed.count().get(),
-        paid.aggregate(fs.sum('total')).get(),
-        paid.aggregate(fs.sum('refund.amount')).get(),
+        paid.limit(AnalyticsLogic.scanCap).get(),
       ]);
+      var total = 0;
+      var refunds = 0;
+      for (final d in (r[1] as QuerySnapshot<Map<String, dynamic>>).docs) {
+        final m = d.data();
+        total += Fx.integer(m['total']);
+        final refund = m['refund'];
+        if (refund is Map) refunds += Fx.integer(refund['amount']);
+      }
       return BookingSummary(
-        count: r[0].count ?? 0,
-        amount:
-            ((r[1].getSum('total') ?? 0) - (r[2].getSum('refund.amount') ?? 0))
-                .round(),
+        count: (r[0] as AggregateQuerySnapshot).count ?? 0,
+        amount: total - refunds,
       );
     },
   );

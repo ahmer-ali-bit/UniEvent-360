@@ -79,22 +79,31 @@ jobs:
   parsers:
     name: Probe parser self-test
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tool/e2e
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm install --no-audit --no-fund --silent
+      # paths are relative to working-directory: tool/e2e
       - name: Probe parsers mirror the app (Fx)
-        run: node tool/e2e/parse.test.mjs
+        run: node parse.test.mjs
       - name: The Chrome build picks the WEB app config, not Android/iOS
-        run: node tool/e2e/web_options.test.mjs
+        run: node web_options.test.mjs
+      - name: Probe uses admin types with the admin SDK
+        run: node probe_imports.test.mjs
+      - name: The admin app is initialised once
+        run: node init_admin.test.mjs
 
   # ── 3. Live probe: the real project, the bot's real permissions ───────────
   live-probe:
     name: Live probe (real project)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     needs: [rules, parsers]
     defaults:
       run:
@@ -103,6 +112,7 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
       E2E_BOT_PASSWORD: ${{ secrets.E2E_BOT_PASSWORD }}
+      E2E_BOT_UID: ${{ secrets.E2E_BOT_UID }}
       E2E_PROJECT_ID: unievent360-ahmer
       E2E_FIREBASE_OPTIONS_DART: ${{ secrets.E2E_FIREBASE_OPTIONS_DART }}
     steps:
@@ -110,56 +120,128 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # The probe is the gate on main: a missing secret there is an ERROR that
-      # blocks the merge. On a feature branch it is only a WARNING, so a branch
-      # that has not been given the secrets yet still shows green for the parts
-      # that can run (rules + parser self-test) and the red X keeps its meaning.
-      - name: Check the secrets exist
+
+      # The service account is the only secret this job truly needs. On main a
+      # missing one is an error (the probe is the gate); on a branch it is a
+      # warning so branches stay green while the rules tests still run.
+      - name: Check the service-account secret
         id: check
         run: |
-          missing=""
-          [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ] && missing="$missing FIREBASE_SERVICE_ACCOUNT"
-          [ -z "${E2E_BOT_EMAIL:-}" ] && missing="$missing E2E_BOT_EMAIL"
-          [ -z "${E2E_BOT_PASSWORD:-}" ] && missing="$missing E2E_BOT_PASSWORD"
-          [ -z "${E2E_FIREBASE_OPTIONS_DART:-}" ] && missing="$missing E2E_FIREBASE_OPTIONS_DART"
-          if [ -n "$missing" ]; then
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
             echo "ok=false" >> "$GITHUB_OUTPUT"
             if [ "${GITHUB_REF_NAME}" = "main" ]; then
-              echo "::error::Live verification is required on main and cannot run. Add these repository secrets (Settings → Secrets and variables → Actions):$missing — see tool/e2e/SETUP.md"
+              echo "::error::Live verification is required on main and cannot run: add FIREBASE_SERVICE_ACCOUNT (see tool/e2e/SECRETS.md)"
             else
-              echo "::warning::Live probe skipped: add$missing to enable it (see tool/e2e/SETUP.md)"
+              echo "::warning::Live probe skipped: add FIREBASE_SERVICE_ACCOUNT to enable it (see tool/e2e/SECRETS.md)"
             fi
             exit 0
           fi
+          case "$FIREBASE_SERVICE_ACCOUNT" in
+            \{*) ;;
+            *)
+              echo "ok=false" >> "$GITHUB_OUTPUT"
+              echo "::error::FIREBASE_SERVICE_ACCOUNT does not start with '{' — paste the whole JSON file, not just the private key"
+              exit 0
+              ;;
+          esac
           echo "ok=true" >> "$GITHUB_OUTPUT"
-          echo "all four secrets are present"
+          echo "service account present ($(printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | wc -c) bytes)"
+
       - name: Fail when the live probe cannot run on main
         if: steps.check.outputs.ok != 'true' && github.ref_name == 'main'
         run: exit 1
+
       - run: npm install --no-audit --no-fund --silent
         if: steps.check.outputs.ok == 'true'
-      - name: Install the real firebase_options.dart (git-ignored)
-        if: steps.check.outputs.ok == 'true'
-        run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
-      - name: Create / repair the QA bot account
-        if: steps.check.outputs.ok == 'true'
-        run: node bot.mjs
-      - name: Probe every System Analytics query (bot's real rules)
+
+      # The bot account is created from the service account alone, so the rules
+      # layer needs no password and no extra secret.
+      - name: Create the QA bot and learn its uid
+        id: bot
         if: steps.check.outputs.ok == 'true'
         run: |
-          API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))")
-          AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))")
-          echo "E2E_API_KEY=$API_KEY" >> "$GITHUB_ENV"
-          echo "E2E_AUTH_DOMAIN=$AUTH_DOMAIN" >> "$GITHUB_ENV"
-          node probe.mjs
-      - name: Upload the probe log
+          node bot.mjs 2>&1 | tee bot.log
+          UID_JSON=$(grep -o 'BOT_RESULT_JSON .*' bot.log | sed 's/BOT_RESULT_JSON //')
+          BOT_UID=$(printf '%s' "$UID_JSON" | python3 -c "import json,sys; print(json.load(sys.stdin).get('uid',''))")
+          if [ -z "$BOT_UID" ]; then
+            echo "::error::bot.mjs did not report a uid"
+            exit 1
+          fi
+          echo "uid=$BOT_UID" >> "$GITHUB_OUTPUT"
+
+      - name: Work out the bot credentials
+        id: creds
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          if [ -n "${E2E_BOT_PASSWORD:-}" ]; then
+            echo "using the password secret"
+          else
+            echo "E2E_BOT_UID=${{ steps.bot.outputs.uid }}" >> "$GITHUB_ENV"
+            echo "no password: the probe mints a custom token for ${{ steps.bot.outputs.uid }}"
+          fi
+
+      # The client SDK needs a web apiKey. It comes from the git-ignored
+      # firebase_options.dart when that secret exists, otherwise straight from
+      # the Firebase Management API with the same service account.
+      - name: Resolve the web apiKey
+        id: web
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          API_KEY=""
+          AUTH_DOMAIN=""
+          if [ -n "${E2E_FIREBASE_OPTIONS_DART:-}" ]; then
+            printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > ../../lib/firebase_options.dart
+            API_KEY=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').apiKey))" 2>/dev/null || true)
+            AUTH_DOMAIN=$(node -e "import('./web_options.mjs').then(m=>console.log(m.readWebConfig('../../lib/firebase_options.dart').authDomain))" 2>/dev/null || true)
+          fi
+          if [ -z "$API_KEY" ]; then
+            read -r API_KEY AUTH_DOMAIN <<< "$(node fetch_web_config.mjs 2>/dev/null || true)"
+          fi
+          if [ -z "$API_KEY" ]; then
+            echo "::warning::No web apiKey (no firebase_options.dart secret, Management API refused): the rules layer is skipped, the Admin-SDK layer still runs"
+          else
+            echo "E2E_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+            echo "E2E_AUTH_DOMAIN=$AUTH_DOMAIN" >> "$GITHUB_ENV"
+            echo "web config: $AUTH_DOMAIN"
+          fi
+
+      - name: Probe the real project (Admin SDK + the bot's real rules)
+        if: steps.check.outputs.ok == 'true'
+        run: node probe.mjs
+
+      # Builds the composite indexes the KPI aggregates need. Creating an index
+      # is additive and safe; Firestore builds it in the background. A refusal
+      # (the console key may lack the permission) is a warning, never a failed
+      # run, and the message says exactly what to grant.
+      - name: Create the missing composite indexes
+        # !cancelled() (not success()): this must still run when the probe
+        # failed because of the very index it is about to create.
+        if: ${{ !cancelled() && steps.check.outputs.ok == 'true' }}
+        continue-on-error: true
+        run: node deploy_rules.mjs --indexes
+
+      - name: Deployability check (compile only, never release)
+        if: ${{ !cancelled() && steps.check.outputs.ok == 'true' }}
+        continue-on-error: true
+        run: node deploy_rules.mjs --check
+
+      - name: Upload the probe report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-probe-log
-          path: tool/e2e/*.log
+          name: live-probe-report
+          path: |
+            tool/e2e/probe-report.txt
+            tool/e2e/probe-report.json
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
+
+      - name: Print the report in the run summary
+        if: always()
+        run: |
+          for f in probe-report.txt; do
+            [ -f "$f" ] && cat "$f"
+          done
 
   # ── 4. Chrome E2E with screenshots ───────────────────────────────────────
   chrome:

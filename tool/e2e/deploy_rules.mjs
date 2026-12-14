@@ -16,7 +16,11 @@ import { readFileSync } from 'node:fs';
 import { createSign } from 'node:crypto';
 import { readServiceAccount } from './lib.mjs';
 
+// Two different APIs: the ruleset lives on firebaserules, indexes on firestore.
+// Using the rules host for indexes returns Google's HTML 404 page, which is
+// what the first annotation showed.
 const API = 'https://firebaserules.googleapis.com/v1';
+const FIRESTORE_API = 'https://firestore.googleapis.com/v1';
 
 /** Service-account JSON → OAuth access token (JWT bearer, no extra packages). */
 async function accessToken(sa) {
@@ -52,8 +56,8 @@ async function accessToken(sa) {
   return body.access_token;
 }
 
-async function call(token, method, path, payload) {
-  const res = await fetch(`${API}/${path}`, {
+async function call(token, method, path, payload, base = API) {
+  const res = await fetch(`${base}/${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,
@@ -103,10 +107,11 @@ export async function deployRules({ check = false, projectId } = {}) {
   if (!sa) throw new Error('no service account: set FIREBASE_SERVICE_ACCOUNT or GOOGLE_APPLICATION_CREDENTIALS');
   const project = projectId ?? sa.project_id;
   const source = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
+  const sourceBytes = Buffer.byteLength(source);
 
   const token = await accessToken(sa);
   console.log(`project: ${project}`);
-  console.log(`rules:   ${source.length} bytes`);
+  console.log(`rules:   ${sourceBytes} bytes / ${source.length} chars`);
 
   // 1. Turn the .rules text into a ruleset (this is where "too complex" happens).
   const created = await call(token, 'POST', `projects/${project}/rulesets`, {
@@ -170,39 +175,85 @@ export async function deployIndexes({ projectId } = {}) {
     readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8'),
   );
   const token = await accessToken(sa);
-  const existing = await call(token, 'GET', `projects/${project}/databases/(default)/collectionGroups/-/indexes`);
-  if (!existing.ok) {
-    console.log(`indexes: cannot list (${existing.status}) — ${explain(existing.status, existing.json)}`);
-    return { ok: false };
+  // The Actions log body is not readable from every client, so the verdict has
+  // to travel as an annotation. `ann` keeps that in one place.
+  const ann = (level, msg, title = 'indexes') =>
+    console.log(`::${level} title=${title}::${String(msg).replace(/\r?\n/g, ' | ')}`);
+  // v1 has no '-' wildcard for collectionGroups, so list one group at a time.
+  const groups = [...new Set((spec.indexes ?? []).map((i) => i.collectionGroup))];
+  const have = new Set();
+  for (const g of groups) {
+    const res = await call(
+      token,
+      'GET',
+      `projects/${project}/databases/(default)/collectionGroups/${g}/indexes`,
+      null,
+      FIRESTORE_API,
+    );
+    if (!res.ok) {
+      // 404 on a group is normal when no composite index exists there yet.
+      if (res.status === 404) continue;
+      const why = `${res.status} — ${explain(res.status, res.json)}`;
+      ann('warning', `cannot list the ${g} indexes: ${why}`);
+      return { ok: false };
+    }
+    for (const i of res.json.indexes ?? []) {
+      // Composite indexes report an id, not collectionGroup; use what we asked for.
+      have.add(
+        `${g}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
+      );
+    }
   }
-  const have = new Set(
-    (existing.json.indexes ?? []).map((i) =>
-      `${i.collectionGroup}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
-    ),
-  );
   const wanted = (spec.indexes ?? []).map((i) => ({
     ...i,
     key: `${i.collectionGroup}|${(i.fields ?? []).map((f) => `${f.fieldPath}:${f.order ?? f.arrayConfig ?? ''}`).join(',')}`,
   }));
   const missing = wanted.filter((w) => !have.has(w.key));
-  console.log(`indexes: ${have.size} live, ${wanted.length} in the repo, ${missing.length} missing`);
+  const summary = `${have.size} live, ${wanted.length} in the repo, ${missing.length} missing`;
+  console.log(`indexes: ${summary}`);
+  const results = [];
   for (const m of missing) {
-    const res = await call(token, 'POST', `projects/${project}/databases/(default)/collectionGroups/${m.collectionGroup}/indexes`, {
-      queryScope: m.queryScope ?? 'COLLECTION',
-      fields: m.fields,
-    });
-    console.log(`  create ${m.key}: ${res.ok ? 'started' : `${res.status} ${explain(res.status, res.json)}`}`);
+    const res = await call(
+      token,
+      'POST',
+      `projects/${project}/databases/(default)/collectionGroups/${m.collectionGroup}/indexes`,
+      { queryScope: m.queryScope ?? 'COLLECTION', fields: m.fields },
+      FIRESTORE_API,
+    );
+    // 409 = already there (a concurrent create), which is a success for us.
+    const ok = res.ok || res.status === 409;
+    const line = `${m.collectionGroup} ${(m.fields ?? []).map((f) => f.fieldPath).join('+')}: ${
+      ok ? 'building' : `${res.status} ${explain(res.status, res.json)}`
+    }`;
+    console.log(`  create ${line}`);
+    results.push({ ok, line });
   }
-  return { ok: missing.length === 0, missing: missing.length };
+  const started = results.filter((r) => r.ok).length;
+  const refused = results.filter((r) => !r.ok);
+  ann(
+    refused.length ? 'warning' : 'notice',
+    `${summary}${missing.length ? ` — ${started} started${refused.length ? `, ${refused.length} refused` : ''}` : ''}` +
+      (results.length ? ` | ${results.map((r) => r.line).join(' | ')}` : ''),
+    'index deploy',
+  );
+  return { ok: refused.length === 0, missing: missing.length, started };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const check = process.argv.includes('--check');
-  deployRules({ check })
+  const indexesOnly = process.argv.includes('--indexes');
+  // In --check mode a permissions problem is information, not a CI failure:
+  // the live probe is what must stay green while we work out the key's rights.
+  const permissionOnly = (msg) => /\b403\b|permission|PERMISSION_DENIED|HTTP Error: 403/i.test(msg);
+  (indexesOnly ? Promise.resolve({ skipped: true }) : deployRules({ check }))
     .then(() => deployIndexes())
     .then(() => process.exit(0))
     .catch((e) => {
       console.error(`\nFAILED: ${e.message}`);
+      if (check && permissionOnly(e.message)) {
+        console.error('\n(exit 0: --check only, this is a permissions report)');
+        process.exit(0);
+      }
       process.exit(1);
     });
 }

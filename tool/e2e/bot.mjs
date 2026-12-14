@@ -10,14 +10,13 @@ import { initAdmin } from './lib.mjs';
 import { FieldValue } from 'firebase-admin/firestore';
 
 async function main() {
-  const email = (process.env.E2E_BOT_EMAIL ?? '').trim().toLowerCase();
+  // The email is enough. A password is optional: the probe can sign this
+  // account in with a custom token minted by the same service account, which
+  // keeps a password out of GitHub entirely.
+  const email = (process.env.E2E_BOT_EMAIL ?? '').trim().toLowerCase() || 'qa.bot@unievent360.dev';
   const password = process.env.E2E_BOT_PASSWORD ?? '';
-  if (!email || !password) {
-    console.error('E2E_BOT_EMAIL / E2E_BOT_PASSWORD are not set.');
-    process.exit(1);
-  }
-  if (password.length < 8) {
-    console.error('E2E_BOT_PASSWORD must be at least 8 characters.');
+  if (password && password.length < 8) {
+    console.error('E2E_BOT_PASSWORD must be at least 8 characters (or leave it unset).');
     process.exit(1);
   }
 
@@ -30,10 +29,19 @@ async function main() {
   try {
     user = await auth.getUserByEmail(email);
     console.log(`existing account: ${user.uid}`);
-    await auth.updateUser(user.uid, { password, emailVerified: true, disabled: false });
+    await auth.updateUser(user.uid, {
+      ...(password ? { password } : {}),
+      emailVerified: true,
+      disabled: false,
+    });
   } catch (e) {
     if (e?.code !== 'auth/user-not-found') throw e;
-    user = await auth.createUser({ email, password, emailVerified: true, displayName: 'QA Bot' });
+    user = await auth.createUser({
+      email,
+      ...(password ? { password } : {}),
+      emailVerified: true,
+      displayName: 'QA Bot',
+    });
     created = true;
     console.log(`created account: ${user.uid}`);
   }
@@ -83,7 +91,20 @@ async function main() {
     created,
     role: final.get('role'),
     isActive: final.get('isActive'),
+    passwordSet: Boolean(password),
   }));
+  console.log(`::notice title=QA bot uid::${user.uid}`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      const { appendFileSync } = await import('node:fs');
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `\n**QA bot** \`${user.uid}\` (${email}), role ${final.get('role')}, active ${final.get('isActive')}, password ${password ? 'set' : 'not set'}\n`,
+      );
+    } catch {
+      /* non-fatal */
+    }
+  }
   process.exit(0);
 }
 
