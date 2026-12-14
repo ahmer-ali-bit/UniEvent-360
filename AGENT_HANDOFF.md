@@ -738,11 +738,86 @@ used at the four call sites. `lifecycle_screens_test.dart` keeps its local `tapT
 postpone form needs to enable its submit button, and `Postpone › phone: errors first, then venue + reason`
 failed. Do not "simplify" that helper again.
 
+---
+
+## 13c. Session log — 12–14 Dec 2026 (PRs #19–#30)
+
+Everything below is merged to `main` (`ce5341d` at the time of writing). CI `Flutter CI` (analyze
+fatal-on-info + full test suite) is green on `main`; `E2E · Live project` runs on dispatch only.
+
+### Errors that were invisible (PRs #22, #23)
+`AppException.toString` dropped the underlying cause, so the analytics page just said "unknown".
+Both layers now log the cause. **Rule for the future:** when a screen says "something went wrong",
+read the console line first — the code is already there.
+
+### System Analytics "unknown" (PR #28)
+Root cause: Firestore returns `total` money fields as `num`, and the Dart model cast them to
+`double`/`int`; the cast failure surfaced as `unknown`. Models now read `num` and convert.
+Verified live, not just in tests.
+
+### Rules deploy, parked (PRs #19, #20, #21, #27)
+- The deployed ruleset is the **known-good 125,677-byte file** (`firestore.rules` in the repo).
+  PR #21 reverted the experiment; do **not** re-apply the create/update split.
+- A live deploy fails with **"Ruleset is too complex"** on the Firebase side. This is a
+  platform-side regression (the same branch count compiled before; a sibling OSS project hit the
+  identical error in the same week). **Do not keep retrying deploys** — the user's instruction was
+  explicit. A Firebase Support ticket is open on his side; until it is answered the checked-in
+  rules stay as they are.
+- PR #27 made CI able to deploy rules with the Firebase-console key (no GCP IAM needed), so when
+  the limit is lifted the deploy is one dispatch away.
+
+### CI that talks to the real project (PRs #24, #25, #26)
+`tool/e2e/` holds a doctor script, a live Firestore probe (runs as the QA bot), a Chrome E2E with
+screenshots, and rules tests in the emulator. `tool/e2e/SECRETS.md` lists the four repository
+secrets. Parsers are dependency-free (PR #25). The web Firebase app is chosen **by name**, not by
+position (PR #26) — never parse `firebase_options.dart` by "first apiKey".
+
+### iOS target (PR #29)
+`ios/Platform :ios, '15.0'`. Local drift to 13.0 broke the build; the repo target is the source of
+truth, and `tool/doctor_ios.sh --fix` repairs a drifted local copy. Do not "repair" the repo file
+downwards.
+
+### Super Admin Overview (PR #30)
+The page the super admin lands on, rebuilt as an operations briefing:
+- **System Health hero** — verdict pill (`All systems healthy` / *N things need a look*), glow +
+  ribbon, four metrics (Users · active today, Events · live now, Revenue · live + cash, To review ·
+  pending + change requests, amber once non-zero). Every number comes from `SuperOverviewProvider`
+  (~18 reads per refresh, with a refresh button).
+- **Event Workflow** — Waiting approval → Change requests → Live now → Support queue. Four tappable
+  stages that **always** render (an operator should see the pipeline's shape before the first
+  event exists); a one-line footnote replaces the old empty state when counts are not measured.
+- **Firebase demoted** — a compact strip at the bottom (writes/storage vs the 20K/day and 1 GB
+  Spark limits, `Details` → Analytics → Firebase, `Console` shortcut), no longer a card competing
+  with the health block.
+- Tokens only; hero metrics go 4-across → 2×2 under 620 px; pipeline goes row → grid under 640 px;
+  entrances respect `disableAnimations`.
+- Widget tests scroll the lazy page in order — a child scrolled out of a `ListView` is disposed, so
+  assert *before* scrolling past it.
+
+### Lints worth remembering
+- The analyzer runs **fatal on info**. `prefer_initializing_formals` is satisfied by
+  `required this._users` — the external parameter name is still `users:`, so call sites do not
+  change. That is the repo-wide pattern (`AdminDashboardProvider`, `AnalyticsProvider`).
+- A mixed-shape ternary (`List<T>` vs `List<List<T>>`) infers `Object`. Use separate branches.
+- `if (cond) ...<T>[` is not valid in a collection literal; write `if (cond) ...[ ... ]`.
+
+### Still open from this arc
+1. **Rules live deploy** — parked on the Firebase Support ticket. Do not retry.
+2. **§13 QA walkthrough** — the student/volunteer/organizer/admin flows are still unreported;
+   QA-B1 now names any failing analytics query in its banner.
+3. **Final Reply 3/3** — Android keystore + SHA-1/SHA-256, release APK/AAB, web `firebase deploy
+   --only hosting`, iPhone signing (re-select Team), viva prep.
+4. **API-key referrer restrictions** — the web key should be restricted to the hosting domains.
+
 ## 14. Pending list (tell him all of this when he asks "kya baaki hai")
 
 1. QA walkthrough (Section 13). **QA-B1 code fix is done** — the page now names the failing query;
    read that banner on the Mac and act on it (index or rule).
 2. Firebase Support ticket for the email-link empty apiKey (user action; guidance was given; the form needs his Google login).
+2b. **Firestore rules live deploy — parked (Section 13c).** The deploy fails with "Ruleset is too
+   complex" on Firebase's side; the checked-in 125,677-byte file is the known-good ruleset that is
+   already live. Do not retry the deploy until the support ticket is answered.
+2c. **API-key referrer restrictions** — the web key should be limited to the hosting domains.
 3. **FINAL Reply 3/3 (only when he asks):** Android release keystore + `key.properties`, SHA-1/SHA-256 into Firebase,
    release APK/AAB build, web build + `firebase deploy --only hosting` (the web app), iPhone signing (re-select Team in Xcode),
    and viva preparation.
