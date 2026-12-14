@@ -5,9 +5,11 @@ import '../../../core/constants/enums.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/extensions.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/widgets.dart';
 import '../logic/settings_logic.dart';
 
@@ -20,77 +22,115 @@ IconData _modeIcon(PaymentMode m) => m == PaymentMode.live
 
 // ───────────────────────── Sections ─────────────────────────
 
-/// White card with an uppercase Indigo title. [critical] = red frame.
+/// A white settings card: an icon badge, a plain-language title and an
+/// optional one-line summary. [critical] = red frame with a CRITICAL chip.
+/// [icon] and [subtitle] are optional, so the card also works bare.
 class SettingsSection extends StatelessWidget {
   const SettingsSection({
     super.key,
     required this.title,
     required this.child,
     this.critical = false,
+    this.icon,
+    this.subtitle,
+    this.trailing,
   });
 
   final String title;
   final Widget child;
   final bool critical;
+  final IconData? icon;
+  final String? subtitle;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final accent = critical ? AppColors.error : AppColors.primary;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        color: critical ? p.errorSoft.withValues(alpha: 0.45) : p.surface,
+        color: critical ? p.errorSoft.withValues(alpha: 0.35) : p.surface,
         borderRadius: AppRadius.brLg,
         border: Border.all(
-          color: critical ? AppColors.error.withValues(alpha: 0.55) : p.border,
+          color: critical ? AppColors.error.withValues(alpha: 0.45) : p.border,
           width: critical ? 1.5 : 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: context.isDark ? 0 : 0.03),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        boxShadow: AppShadows.card(Theme.of(context).brightness),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title.toUpperCase(),
-                style: AppTextStyles.h3.copyWith(
-                  color: critical
-                      ? AppColors.error
-                      : context.isDark
-                      ? p.textPrimary
-                      : AppColors.primaryDark,
-                  letterSpacing: 0.4,
+              if (icon != null) ...[
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.1),
+                    borderRadius: AppRadius.brSm,
+                  ),
+                  child: Icon(icon, size: 20, color: accent),
+                ),
+                AppSpacing.h12,
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        // Uppercase, the same heading style the rest of the
+                        // app uses for card titles.
+                        Text(
+                          title.toUpperCase(),
+                          style: AppTextStyles.label.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.9,
+                            fontSize: 11,
+                          ),
+                        ),
+                        if (critical)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.error,
+                              borderRadius: AppRadius.brPill,
+                            ),
+                            child: Text(
+                              'CRITICAL',
+                              style: AppTextStyles.micro.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (subtitle != null) ...[
+                      AppSpacing.v4,
+                      Text(
+                        subtitle!,
+                        style: AppTextStyles.caption.copyWith(
+                          color: p.textSecondary,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (critical)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: AppSpacing.xxs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.error,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'CRITICAL',
-                    style: AppTextStyles.micro.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                ),
+              ?trailing,
             ],
           ),
           AppSpacing.v16,
@@ -982,6 +1022,251 @@ class _ReviewChangesDialogState extends State<ReviewChangesDialog> {
           onChanged: (_) => setState(() {}),
         ),
       ],
+    );
+  }
+}
+
+// ───────────────────────── Hero ─────────────────────────
+
+/// ✨ The Settings header card: what the platform is doing right now
+/// (payment mode, maintenance, registration) and when it was last saved.
+/// Same indigo surface as the Overview hero, so the two super-admin pages
+/// look like one product.
+class SettingsHero extends StatelessWidget {
+  const SettingsHero({
+    super.key,
+    required this.mode,
+    required this.maintenance,
+    required this.registrationOpen,
+    this.savedAt,
+    this.unsaved = 0,
+    this.compact = false,
+  });
+
+  final PaymentMode mode;
+  final bool maintenance;
+  final bool registrationOpen;
+  final DateTime? savedAt;
+  final int unsaved;
+  final bool compact;
+
+  static const Color _live = Color(0xFF4ADE80);
+  static const Color _sandbox = Color(0xFF7DD3FC);
+  static const Color _warn = Color(0xFFFBBF24);
+
+  @override
+  Widget build(BuildContext context) {
+    final live = mode == PaymentMode.live;
+    final modeColor = live ? _live : _sandbox;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF312E81), AppColors.primaryDark, AppColors.primary],
+          stops: [0, 0.55, 1],
+        ),
+        borderRadius: AppRadius.brXl,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.28),
+            blurRadius: 28,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: AppRadius.brXl,
+        child: Stack(
+          children: [
+            Positioned(
+              top: -70,
+              right: -40,
+              child: _HeroGlow(
+                size: 200,
+                color: Colors.white.withValues(alpha: 0.12),
+              ),
+            ),
+            Positioned(
+              bottom: -90,
+              left: -30,
+              child: _HeroGlow(
+                size: 180,
+                color: const Color(0xFF22D3EE).withValues(alpha: 0.16),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(compact ? AppSpacing.lg : AppSpacing.xxl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: AppRadius.brMd,
+                        ),
+                        child: const Icon(
+                          Icons.tune_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                      AppSpacing.h12,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'System Settings',
+                              style: AppTextStyles.h1.copyWith(
+                                color: Colors.white,
+                                fontSize: compact ? 22 : 24,
+                              ),
+                            ),
+                            AppSpacing.v4,
+                            Text(
+                              'Payment mode, platform controls, limits and alerts',
+                              style: AppTextStyles.caption.copyWith(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  AppSpacing.v20,
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      _HeroChip(
+                        label: live ? 'LIVE MODE' : 'SANDBOX MODE',
+                        color: modeColor,
+                        icon: live
+                            ? Icons.settings_input_antenna_rounded
+                            : Icons.science_outlined,
+                      ),
+                      _HeroChip(
+                        label: maintenance
+                            ? 'Maintenance ON'
+                            : 'Registration ${registrationOpen ? 'open' : 'closed'}',
+                        color: maintenance || !registrationOpen
+                            ? _warn
+                            : Colors.white.withValues(alpha: 0.92),
+                        icon: maintenance
+                            ? Icons.construction_rounded
+                            : registrationOpen
+                            ? Icons.how_to_reg_rounded
+                            : Icons.lock_outline_rounded,
+                        filled: false,
+                      ),
+                    ],
+                  ),
+                  if (!compact) ...[
+                    AppSpacing.v20,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            unsaved == 0
+                                ? 'No unsaved changes'
+                                : '$unsaved unsaved change${unsaved == 1 ? '' : 's'}',
+                            style: AppTextStyles.caption.copyWith(
+                              color: unsaved == 0
+                                  ? Colors.white.withValues(alpha: 0.7)
+                                  : _warn,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (savedAt != null)
+                          Text(
+                            'Last saved ${Formatters.friendlyDateTime(savedAt!)}',
+                            style: AppTextStyles.caption.copyWith(
+                              color: Colors.white.withValues(alpha: 0.7),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroChip extends StatelessWidget {
+  const _HeroChip({
+    required this.label,
+    required this.color,
+    required this.icon,
+    this.filled = true,
+  });
+
+  final String label;
+  final Color color;
+  final IconData icon;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: 7,
+      ),
+      decoration: BoxDecoration(
+        color: filled
+            ? color.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.08),
+        borderRadius: AppRadius.brPill,
+        border: Border.all(color: color.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          AppSpacing.h8,
+          Text(
+            label,
+            style: AppTextStyles.micro.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroGlow extends StatelessWidget {
+  const _HeroGlow({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+      ),
     );
   }
 }
