@@ -116,7 +116,12 @@ email-link fix are also implemented.
   smooth_page_indicator, equatable, flutter_animate, animations, confetti, package_info_plus, flutter_tts,
   wakelock_plus, web, crop_your_image.
 - Dev packages: flutter_lints, mocktail, fake_cloud_firestore, fake_async, flutter_launcher_icons, flutter_native_splash.
-- iOS deployment target 15.0. No DEVELOPMENT_TEAM is committed (he selects the Team in Xcode himself).
+- iOS deployment target 15.0 (all three Runner configs). `ios/Podfile` pins `platform :ios, '15.0'` and
+  its `post_install` lifts any pod still below 15.0. No DEVELOPMENT_TEAM is committed (he selects the Team in Xcode himself).
+  - If a Mac reports `firebase-core requires minimum platform version 15.0 ... but this target supports 13.0`,
+    the **local** `ios/Runner.xcodeproj/project.pbxproj` has drifted (a locally edited copy wins over the
+    committed one; the repo never contained 13.0). Fix: `bash tool/doctor_ios.sh --fix`, then
+    `flutter clean && flutter pub get`, then reset Xcode's package cache (File > Packages > Reset Package Caches).
 
 ### Compile-time config (`env.json`, git-ignored)
 `lib/core/config/app_config.dart` reads (via `--dart-define-from-file=env.json`):
