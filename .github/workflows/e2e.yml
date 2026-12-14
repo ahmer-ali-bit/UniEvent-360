@@ -209,6 +209,15 @@ jobs:
         if: steps.check.outputs.ok == 'true'
         run: node probe.mjs
 
+      # Builds the composite indexes the KPI aggregates need. Creating an index
+      # is additive and safe; Firestore builds it in the background. A refusal
+      # (the console key may lack the permission) is a warning, never a failed
+      # run, and the message says exactly what to grant.
+      - name: Create the missing composite indexes
+        if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        run: node deploy_rules.mjs --indexes
+
       - name: Deployability check (compile only, never release)
         if: steps.check.outputs.ok == 'true'
         continue-on-error: true
