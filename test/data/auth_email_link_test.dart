@@ -1,3 +1,4 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:unievent_360/core/errors/app_exception.dart';
 import 'package:unievent_360/data/repositories/auth_repository.dart';
 import 'package:unievent_360/features/auth/logic/auth_status_resolver.dart';
+import 'package:unievent_360/features/auth/logic/register_data.dart';
 import 'package:unievent_360/providers/auth_provider.dart';
 
 class _Auth extends Mock implements FirebaseAuth {}
@@ -12,6 +14,8 @@ class _Auth extends Mock implements FirebaseAuth {}
 class _App extends Mock implements FirebaseApp {}
 
 class _User extends Mock implements User {}
+
+class _Credential extends Mock implements UserCredential {}
 
 class _Repo extends Mock implements AuthRepository {}
 
@@ -48,6 +52,41 @@ void main() {
   });
 
   group('AuthRepository email links', () {
+    test('registration sends verification but defers profile creation', () async {
+      final firestore = FakeFirebaseFirestore();
+      final credential = _Credential();
+      when(
+        () => auth.createUserWithEmailAndPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async => credential);
+      when(() => credential.user).thenReturn(user);
+      when(() => user.uid).thenReturn('new-student');
+      when(() => user.updateDisplayName(any())).thenAnswer((_) async {});
+      when(
+        () => user.sendEmailVerification(any()),
+      ).thenAnswer((_) async {});
+
+      final registration = AuthRepository(auth: auth, firestore: firestore);
+      await registration.registerWithEmail(
+        const RegisterData(
+          name: 'Ali Raza',
+          email: 's23binft1m01017@iub.edu.pk',
+          phone: '+923001234567',
+          password: 'New@123456',
+        ),
+      );
+
+      verify(() => user.updateDisplayName('Ali Raza')).called(1);
+      verify(() => user.sendEmailVerification(any())).called(1);
+      expect((await firestore.doc('users/new-student').get()).exists, isFalse);
+      expect(
+        (await firestore.doc('rollNumbers/S23BINFT1M01017').get()).exists,
+        isFalse,
+      );
+    });
+
     test('reset email forwards to our Hosting page', () async {
       when(
         () => auth.sendPasswordResetEmail(

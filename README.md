@@ -71,8 +71,12 @@ flutter test --concurrency=1
 ## Security Notes
 
 - `env.json` and Firebase config files are **not** committed.
-- All data access is enforced by `firestore.rules` (role and scope based).
+- Firestore access is default-deny and enforced by `firestore.rules` (role and scope based).
+- Student self-signup profiles and roll-number locks require a verified IUB email.
+- Organizers cannot write venue schedule locks; approval decisions re-check and reserve them.
+- Payout-account writes are restricted to the owner and validated; active users can read them for payment.
 - Paid bookings can never be confirmed by the client itself.
+- See [SECURITY.md](SECURITY.md) for the tested controls and known client-only limitations. This project is not a substitute for a professional security review.
 
 ---
 

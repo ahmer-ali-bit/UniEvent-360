@@ -161,7 +161,7 @@ void main() {
     });
 
     test(
-      'submit: pending + slot + inventory + stats + approver alert',
+      'submit: pending + inventory + stats + approver alert; no slot reservation',
       () async {
         await seedSlot(db, other);
         final e = await submit(testEvent('e1'));
@@ -175,7 +175,7 @@ void main() {
         expect(d['createdAt'], isNotNull);
         expect((d['counters'] as Map)['bookings'], 0);
 
-        expect((await slots()).map((s) => s.eventId), ['e1', 'other']);
+        expect((await slots()).map((s) => s.eventId), ['other']);
         final inv = await doc(FirestorePaths.inventoryTier('e1', 'general'));
         expect(inv!['capacity'], 200);
         expect(inv['sold'], 0);
@@ -213,41 +213,40 @@ void main() {
       expect([for (final n in notes.docs) n.data()['userId']], ['ad']);
     });
 
-    test('clash, closed venue or too many seats → nothing written', () async {
+    test(
+      'submit leaves slot decisions to review; venue checks still apply',
+      () async {
+        await seedSlot(db, other);
+        final clash = testEvent('e1', start: nov5(16), end: nov5(18));
+        final pending = await submit(clash);
+        expect(pending.status, EventStatus.pending);
+        expect(await doc(FirestorePaths.event('e1')), isNotNull);
+        // Submission cannot steal the lock; the admin approval transaction
+        // re-checks this conflict and will refuse to approve it.
+        expect((await slots()).map((s) => s.eventId), ['other']);
+
+        await expectLater(
+          submit(testEvent('e2', venueId: 'v2')),
+          throwsA(isA<AppException>()),
+        );
+        await expectLater(
+          submit(testEvent('e3', capacity: 900)),
+          throwsA(
+            isA<AppException>().having(
+              (x) => x.message,
+              'message',
+              contains('venue capacity'),
+            ),
+          ),
+        );
+        expect((await slots()).single.eventId, 'other');
+      },
+    );
+
+    test('other place: no venue cap or schedule writes', () async {
       await seedSlot(db, other);
-      final clash = testEvent('e1', start: nov5(16), end: nov5(18));
-      await expectLater(
-        submit(clash),
-        throwsA(
-          isA<AppException>().having(
-            (x) => x.message,
-            'message',
-            contains('Clash with "Tech Talk"'),
-          ),
-        ),
-      );
-      expect(await doc(FirestorePaths.event('e1')), isNull);
-
-      await expectLater(
-        submit(testEvent('e2', venueId: 'v2')),
-        throwsA(isA<AppException>()),
-      );
-      await expectLater(
-        submit(testEvent('e3', capacity: 900)),
-        throwsA(
-          isA<AppException>().having(
-            (x) => x.message,
-            'message',
-            contains('venue capacity'),
-          ),
-        ),
-      );
-      expect((await slots()).single.eventId, 'other');
-    });
-
-    test('other place: no venue cap, no slot; old campus slot freed', () async {
       final first = await submit(testEvent('e1'));
-      expect((await slots()).single.eventId, 'e1');
+      expect((await slots()).map((s) => s.eventId), ['other']);
       await db.doc(FirestorePaths.event('e1')).update({'status': 'rejected'});
 
       final e = await submit(
@@ -263,7 +262,7 @@ void main() {
       final d = await doc(FirestorePaths.event('e1'));
       expect(d!['venueId'], '');
       expect(d['venueLat'], 29.3956);
-      expect(await slots(), isEmpty);
+      expect((await slots()).map((s) => s.eventId), ['other']);
       final inv = await doc(FirestorePaths.inventoryTier('e1', 'general'));
       expect(inv!['capacity'], 900);
     });
@@ -292,7 +291,7 @@ void main() {
       expect(await doc(FirestorePaths.event('e2')), isNull);
     });
 
-    test('resubmit moves the slot and drops removed tiers', () async {
+    test('resubmit updates event and inventory without writing slots', () async {
       final first = await submit(
         testEvent('e1').copyWith(
           ticketMode: TicketMode.tiers,
@@ -313,8 +312,7 @@ void main() {
       );
       expect(again.statusHistory.length, 2);
       expect(again.statusHistory.last.note, 'Resubmitted after changes');
-      final s = await slots();
-      expect(s.single.startAt.isAtSameMomentAs(nov5(15)), isTrue);
+      expect(await slots(), isEmpty);
       expect(await doc(FirestorePaths.inventoryTier('e1', 'vip')), isNull);
     });
 

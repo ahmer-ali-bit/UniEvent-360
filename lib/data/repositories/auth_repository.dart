@@ -16,9 +16,9 @@ import 'base_repository.dart';
 /// Sign-up is ONLY with a university email (`<rollnumber>@iub.edu.pk`) +
 /// password — no Google sign-in.
 ///
-/// Free Spark plan: no Cloud Functions, so the profile is created by the
-/// app inside ONE Firestore transaction, and `firestore.rules` checks every
-/// field (role must be `student`, roll number lock must match, …).
+/// Free Spark plan: no Cloud Functions, so the verified user creates their
+/// profile in the app inside ONE Firestore transaction. `firestore.rules`
+/// requires a verified IUB email and atomically checks the roll-number lock.
 class AuthRepository extends BaseRepository {
   AuthRepository({super.firestore, FirebaseAuth? auth}) : _authOverride = auth;
 
@@ -155,9 +155,9 @@ class AuthRepository extends BaseRepository {
         );
       });
 
-  /// Register = Auth account → profile transaction → verification email.
-  /// If the profile can't be saved, the new Auth account is deleted again
-  /// (rollback), so no half-created accounts are left behind.
+  /// Register = Auth account → verification email.
+  /// The profile and roll-number lock are created later, after the user
+  /// verifies the email, through [createProfile] / complete-profile.
   Future<void> registerWithEmail(RegisterData data) {
     return safeCall(() async {
       final problem = data.validate();
@@ -173,7 +173,6 @@ class AuthRepository extends BaseRepository {
 
       try {
         await user.updateDisplayName(data.name);
-        await createProfile(uid: user.uid, data: data);
       } catch (e) {
         await _rollbackNewUser(user);
         rethrow;
