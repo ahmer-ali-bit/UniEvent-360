@@ -237,6 +237,9 @@ class EventRepository extends BaseRepository {
           );
         }
       }
+      // Keep the old tier set only for inventory cleanup on resubmission.
+      final previous =
+          current != null && current.status != EventStatus.draft ? current : null;
 
       // "Other place" → no venue doc, no slots (nothing to clash with).
       final custom = event.venueId.isEmpty;
