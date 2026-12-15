@@ -121,10 +121,27 @@ await no('student cannot give himself an approval scope', () =>
   updateDoc(doc(as('st'), 'users/st'), { scopeLevel: 'faculty', scopeCode: 'FCIT' }));
 await no('self sign-up as admin denied', () => {
   const email = 's23binft1m09999@iub.edu.pk';
-  return setDoc(doc(as('nu', { email }), 'users/nu'), {
+  return setDoc(doc(as('nu', { email, email_verified: true }), 'users/nu'), {
     ...user('nu', 'admin', { email }), createdAt: serverTimestamp(), rollNumber: 'S23BINFT1M09999',
   });
 });
+const studentSignup = (uid, email, emailVerified) => {
+  const db = as(uid, { email, email_verified: emailVerified });
+  const roll = email.split('@')[0].toUpperCase();
+  const batch = writeBatch(db);
+  batch.set(doc(db, `users/${uid}`), {
+    ...user(uid, 'student', { email, rollNumber: roll }),
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, `rollNumbers/${roll}`), {
+    uid, createdAt: serverTimestamp(),
+  });
+  return batch.commit();
+};
+await no('unverified email cannot create a profile or claim its roll number', () =>
+  studentSignup('nu2', 's23binft1m09998@iub.edu.pk', false));
+await ok('verified email can create its profile and roll lock atomically', () =>
+  studentSignup('nu3', 's23binft1m09997@iub.edu.pk', true));
 await no('organizer cannot change roles', () =>
   updateDoc(doc(as('or'), 'users/st'), { role: 'organizer', updatedAt: serverTimestamp() }));
 await ok('department admin makes a student an organizer in own scope', () =>
@@ -239,11 +256,60 @@ await no("cannot read someone else's notification", () => getDoc(doc(as('st2'), 
 await ok('marks own notification read', () => updateDoc(doc(as('st'), 'notifications/n1'), { isRead: true }));
 await no("cannot mark someone else's notification", () =>
   updateDoc(doc(as('st2'), 'notifications/n1'), { isRead: false }));
-await no("student cannot change an organizer's payout account", () =>
-  setDoc(doc(as('st'), 'payoutAccounts/or'), {
-    organizerName: 'Hacker', jazzcash: { number: '03009999999', title: 'Hacker' },
-    easypaisa: null, bank: null, updatedAt: serverTimestamp(),
+const payout = (extra = {}) => ({
+  organizerName: 'User or',
+  jazzcash: { number: '03001234567', title: 'User or' },
+  easypaisa: null,
+  bank: null,
+  updatedAt: serverTimestamp(),
+  ...extra,
+});
+await ok('active student can read the organizer payout account', () =>
+  getDoc(doc(as('st'), 'payoutAccounts/or')));
+await ok('organizer can save valid payout details on own document', () =>
+  setDoc(doc(as('or'), 'payoutAccounts/or'), payout({
+    bank: { bankName: 'HBL', title: 'User or', iban: 'PK36HABB0000001123456702' },
+  })));
+await no('student cannot change an organizer payout account', () =>
+  setDoc(doc(as('st'), 'payoutAccounts/or'), payout({
+    jazzcash: { number: '03009999999', title: 'Hacker' },
+  })));
+await no('another admin cannot change the organizer payout account', () =>
+  setDoc(doc(as('ad'), 'payoutAccounts/or'), payout()));
+await no('malformed wallet number denied', () =>
+  setDoc(doc(as('or'), 'payoutAccounts/or'), payout({
+    jazzcash: { number: '03ABC', title: 'User or' },
+  })));
+await no('malformed IBAN denied', () =>
+  setDoc(doc(as('or'), 'payoutAccounts/or'), payout({
+    bank: { bankName: 'HBL', title: 'User or', iban: 'PK36HABB123' },
+  })));
+await no('payout fields cannot be omitted', () =>
+  setDoc(doc(as('or'), 'payoutAccounts/or'), {
+    organizerName: 'User or', updatedAt: serverTimestamp(),
   }));
+await no('payout schema rejects extra fields', () =>
+  setDoc(doc(as('or'), 'payoutAccounts/or'), payout({ injected: true })));
+await no('payout update time must be server time', () =>
+  setDoc(doc(as('or'), 'payoutAccounts/or'), payout({ updatedAt: at(-D) })));
+await no('organizer cannot delete payout details', () =>
+  deleteDoc(doc(as('or'), 'payoutAccounts/or')));
+
+const schedulePath = `venueSchedules/v1_${today}`;
+const scheduleData = () => ({
+  venueId: 'v1', dayKey: today, slots: [], updatedAt: serverTimestamp(),
+});
+await no('organizer cannot create a venue schedule lock', () =>
+  setDoc(doc(as('or'), schedulePath), scheduleData()));
+await ok('admin can create a venue schedule', () =>
+  setDoc(doc(as('ad'), schedulePath), scheduleData()));
+await no('venue schedule id must match its venue and day', () =>
+  setDoc(doc(as('ad'), 'venueSchedules/wrong'), scheduleData()));
+await no('organizer cannot overwrite an admin schedule', () =>
+  updateDoc(doc(as('or'), schedulePath), { slots: [], updatedAt: serverTimestamp() }));
+await no('admins cannot delete venue schedule history', () =>
+  deleteDoc(doc(as('ad'), schedulePath)));
+
 await no("student cannot read another user's support chat", () => getDoc(doc(as('st2'), 'supportChats/st')));
 await no('organizer cannot create a venue', () =>
   setDoc(doc(as('or'), 'venues/v1'), { name: 'Hall', createdBy: 'or', createdAt: serverTimestamp() }));

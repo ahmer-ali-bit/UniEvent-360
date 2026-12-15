@@ -71,7 +71,7 @@ jobs:
           npm install --no-audit --no-fund --silent firebase-tools@^15
           cd "$GITHUB_WORKSPACE/tool/rules_test"
           npm install --no-audit --no-fund --silent
-      - name: Run the 81 rules tests
+      - name: Run the 97 rules tests
         working-directory: tool/rules_test
         run: /tmp/tools/node_modules/.bin/firebase emulators:exec --only firestore --project demo-unievent "node rules.test.mjs"
 

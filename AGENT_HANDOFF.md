@@ -168,7 +168,7 @@ lib/
   providers/           ~60 ChangeNotifier providers
 test/                  core/ data/ features/ providers/ router/ widgets/ helpers/ (fakes) — 203 dart files, 1654 tests
 tool/
-  rules_test/          rules.test.mjs (81 tests, Firestore emulator), package.json, firebase.json
+  rules_test/          rules.test.mjs (97 tests, Firestore emulator), package.json, firebase.json
   setup_action_page.py puts the web apiKey into hosting/auth/action.html (+ tries to set the auth action URL)
   make_super_admin.py  one-time Super Admin bootstrap via REST (system/bootstrap lock doc)
   brand/brand_assets_test.dart, m07_rules.txt (reference)
@@ -227,6 +227,7 @@ flutter_launcher_icons.yaml, flutter_native_splash.yaml, assets/branding/{app_ic
 
 ### Auth
 - Register only with `@iub.edu.pk`. The roll and department are derived. Email verification is required. Login has a rate limiter.
+- Student profile + roll lock are created only after verification in the complete-profile flow; rules require the verified-email token claim.
 - **Email link problem (important, unresolved on Google's side):** Firebase sends verify/reset links through
   `/__/auth/links` with an **empty `apiKey=`** (a backend bug on new projects), so the default page shows "page mode is invalid".
   - Changing the Auth action URL/template is **locked** (`EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED`, a Google "business decision"; console AND API). **Do not retry.**
@@ -368,7 +369,7 @@ setsid bash -c 'flutter test --concurrency=1 > /home/user/full.log 2>&1' &   # ~
 ```
 Expected: **+1654: All tests passed!** (on the last full run it was +1653, and 1 test was added afterwards).
 
-**Firestore rules tests (81) with the emulator.** These need Java ≥ 21 + Node:
+**Firestore rules tests (97) with the emulator.** These need Java ≥ 21 + Node:
 ```bash
 mkdir -p /home/user/emu && cd /home/user/emu
 curl -sL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse" -o jdk.tgz && mkdir jdk && tar xzf jdk.tgz -C jdk --strip-components=1
@@ -427,7 +428,7 @@ possible, and what did not (all verified, not assumed):
 | Capability | Where | Status |
 | --- | --- | --- |
 | Flutter analyze + 1664 tests + web build | GitHub Actions (`flutter-ci.yml`) | ✅ already in use |
-| 81 Firestore rules tests (emulator, needs Java) | `e2e.yml` → `rules` job | ✅ runners have Java 21; sandbox does not |
+| 97 Firestore rules tests (emulator, needs Java) | `e2e.yml` → `rules` job | ✅ runners have Java 21; sandbox does not |
 | Live queries against the real project, as the bot | `e2e.yml` → `live-probe` | ✅ once the 4 secrets are added |
 | Create/repair the QA bot account | `tool/e2e/bot.mjs` (Admin SDK) | ✅ idempotent |
 | Real Chrome UI + screenshots + console capture | `e2e.yml` → `chrome` (dispatch: `run_chrome`) | ✅ Playwright, artifacts |

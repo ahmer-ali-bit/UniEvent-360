@@ -29,16 +29,9 @@ typedef OrganizerCounts = ({
   int postponed,
 });
 
-/// One anti-clash lock doc touched by a submit.
-typedef _ScheduleDoc = ({
-  DocumentReference<Map<String, dynamic>> ref,
-  String venueId,
-  String dayKey,
-});
-
 /// M18 — the organizer's events: drafts, the dashboard lists / counters,
-/// the live anti-clash check, and Submit for Approval (ONE transaction that
-/// locks the venue time slot, so two organizers can never book it twice).
+/// the live anti-clash check, and Submit for Approval. Venue slots are written
+/// only by the admin review flow, which re-checks clashes before approval.
 class EventRepository extends BaseRepository {
   EventRepository({super.firestore, NotificationRepository? notifications})
     : _notifications =
@@ -218,14 +211,13 @@ class EventRepository extends BaseRepository {
   });
 
   /// Submit for Approval — ONE transaction:
-  /// 1. re-read the event (still editable?) and the venue (still bookable,
-  ///    big enough?) — "Other place" events skip the venue + slots;
-  /// 2. read every `venueSchedules/{venueId}_{day}` doc of the new (and old)
-  ///    time → abort on a clash with another event;
-  /// 3. rewrite the slots, save the event as `pending` (level + codes +
-  ///    approver forced from the organizer's scope), create the inventory
-  ///    docs (sold 0) and `stats/live` (zeros).
-  /// Then the approver gets an in-app notification (best effort).
+  /// 1. re-read the event (still editable?) and venue (still bookable and
+  ///    large enough?) — "Other place" events skip campus venue checks;
+  /// 2. save as `pending` (level + codes + approver forced from the organizer's
+  ///    scope), create inventory docs (sold 0) and `stats/live` (zeros).
+  /// Venue slots are deliberately NOT reserved here: only the admin review
+  /// transaction may write them, after it re-checks the latest schedule.
+  /// The approver gets an in-app notification (best effort).
   Future<EventModel> submit({
     required UserModel actor,
     required EventModel event,
@@ -276,72 +268,6 @@ class EventRepository extends BaseRepository {
             '(${venue.capacity}).',
           );
         }
-      }
-
-      _ScheduleDoc doc(String venueId, String day) => (
-        ref: db.doc(FirestorePaths.venueSchedule(venueId, day)),
-        venueId: venueId,
-        dayKey: day,
-      );
-      // Keyed by doc path (the same day can be in the old and new time).
-      final fresh = {
-        if (venue != null)
-          for (final d in DateUtilsX.dayKeys(event.startAt, event.endAt))
-            FirestorePaths.venueSchedule(venue.id, d): doc(venue.id, d),
-      };
-      // Pending / rejected before → its old slots are released.
-      final previous =
-          current != null &&
-              current.status != EventStatus.draft &&
-              current.venueId.isNotEmpty
-          ? current
-          : null;
-      final all = {
-        if (previous != null)
-          for (final d in DateUtilsX.dayKeys(previous.startAt, previous.endAt))
-            FirestorePaths.venueSchedule(previous.venueId, d): doc(
-              previous.venueId,
-              d,
-            ),
-        ...fresh,
-      };
-      final slots = <String, List<VenueSlot>>{};
-      for (final e in all.entries) {
-        slots[e.key] = _slots((await tx.get(e.value.ref)).data());
-      }
-
-      final clash = EventFormLogic.findClash(
-        [for (final path in fresh.keys) ...?slots[path]],
-        eventId: event.id,
-        start: event.startAt,
-        end: event.endAt,
-      );
-      if (clash != null) {
-        throw AppException.validation(
-          EventFormLogic.clashMessage(clash, event.startAt),
-        );
-      }
-
-      final slot = VenueSlot(
-        eventId: event.id,
-        title: event.title,
-        startAt: event.startAt,
-        endAt: event.endAt,
-      );
-      for (final MapEntry(key: path, value: d) in all.entries) {
-        tx.set(d.ref, {
-          'venueId': d.venueId,
-          'dayKey': d.dayKey,
-          'slots': [
-            for (final s in EventFormLogic.mergeSlots(
-              slots[path] ?? const [],
-              event.id,
-              fresh.containsKey(path) ? slot : null,
-            ))
-              s.toMap(),
-          ],
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
       }
 
       final next = ScopeLogic.stamp(event, actor).copyWith(
