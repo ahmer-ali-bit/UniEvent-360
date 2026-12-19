@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unievent_360/core/constants/enums.dart';
 import 'package:unievent_360/core/router/route_names.dart';
 import 'package:unievent_360/core/utils/date_utils.dart';
 import 'package:unievent_360/core/theme/app_theme.dart';
@@ -40,21 +41,22 @@ void main() {
   );
   final soon = disco('e2', title: 'Code Fest', start: inHours(24 * 3));
   final later = disco('e3', title: 'Hackathon', start: inHours(24 * 20));
-  final old = disco(
-    'old',
-    title: 'Old Fest',
-    start: inHours(-30),
-    end: inHours(-28),
+  final cancelled = disco(
+    'cancelled',
+    title: 'Cancelled Fest',
+    start: inHours(24),
+    end: inHours(26),
+    status: EventStatus.cancelled,
   );
 
   late FakeBookmarkRepository repo;
 
   FakeBookmarkRepository seeded() => FakeBookmarkRepository(
     initial: [
-      for (final e in [today, soon, later, old]) bookmarkOf(e),
+      for (final e in [today, soon, later, cancelled]) bookmarkOf(e),
     ],
     events: {
-      for (final e in [today, soon, later, old]) e.id: e,
+      for (final e in [today, soon, later, cancelled]) e.id: e,
     },
   );
 
@@ -150,7 +152,7 @@ void main() {
     expect(find.text('4 saved events'), findsOneWidget);
     expect(find.text('AI Summit'), findsOneWidget);
     expect(find.text('Code Fest'), findsOneWidget);
-    expect(find.text('Old Fest'), findsNothing); // collapsed
+    expect(find.text('Cancelled Fest'), findsNothing); // collapsed
     expect(find.byType(SavedEventCard), findsNWidgets(3));
 
     await tester.tap(find.text('Today'));
@@ -170,8 +172,8 @@ void main() {
     await settle(tester, 4);
     await tester.tap(find.text('Past & unavailable'));
     await settle(tester, 6);
-    expect(find.text('Old Fest'), findsOneWidget);
-    expect(find.textContaining('Ended ·'), findsOneWidget);
+    expect(find.text('Cancelled Fest'), findsOneWidget);
+    expect(find.text('Cancelled'), findsOneWidget);
     await finish(tester);
   });
 

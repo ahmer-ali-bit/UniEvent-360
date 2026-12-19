@@ -330,13 +330,17 @@ void main() {
         clock: () => now,
       )..start();
 
-      await pumpEventQueue();
+      // Widget tests run in FakeAsync; pump frames instead of awaiting real
+      // timers through pumpEventQueue so the five-second expiry is deterministic.
+      await tester.pump();
+      await tester.pump();
       expect(s.items.map((i) => i.id), ['expiring']);
       expect(repo.removes, 0);
 
       now = endAt;
       await tester.pump(const Duration(seconds: 5));
-      await pumpEventQueue();
+      await tester.pump();
+      await tester.pump();
       expect(repo.removes, 1);
       expect(s.total, 0);
 
