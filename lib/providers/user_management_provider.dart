@@ -270,23 +270,36 @@ class UserManagementProvider extends ChangeNotifier {
           );
       }
       final done = {for (final u in p.valid) u.uid};
-      _items = [
-        for (final u in _items)
-          if (!done.contains(u.uid))
-            u
-          else
-            switch (action) {
-              UserAction.promoteAdmin ||
-              UserAction.makeOrganizer ||
-              UserAction.demote ||
-              UserAction.changeRole => u.copyWith(role: to),
-              UserAction.deactivate => u.copyWith(
-                isActive: false,
-                statusReason: reason?.trim(),
-              ),
-              UserAction.reactivate => u.copyWith(isActive: true),
-            },
-      ];
+      final updatedItems = <UserModel>[];
+      var removedFromFilter = 0;
+      for (final u in _items) {
+        if (!done.contains(u.uid)) {
+          updatedItems.add(u);
+          continue;
+        }
+        final updated = switch (action) {
+          UserAction.promoteAdmin ||
+          UserAction.makeOrganizer ||
+          UserAction.demote ||
+          UserAction.changeRole => u.copyWith(role: to),
+          UserAction.deactivate => u.copyWith(
+            isActive: false,
+            statusReason: reason?.trim(),
+          ),
+          UserAction.reactivate => u.copyWith(isActive: true),
+        };
+        if (_filter.matches(updated, _monthStart)) {
+          updatedItems.add(updated);
+        } else if (_filter.matches(u, _monthStart)) {
+          removedFromFilter++;
+        }
+      }
+      _items = updatedItems;
+      if (removedFromFilter > 0 && _total != null) {
+        _total = _total! > removedFromFilter
+            ? _total! - removedFromFilter
+            : 0;
+      }
       _selected.removeAll(done);
       return UserAdminLogic.resultText(
         action,

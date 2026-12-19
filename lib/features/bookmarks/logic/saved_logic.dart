@@ -83,6 +83,14 @@ abstract final class SavedLogic {
         !e.endAt.isAfter(now);
   }
 
+  /// Ended events no longer need a saved bookmark. Keep cancelled future
+  /// events visible until their scheduled end; remove them once they end.
+  static bool shouldRemoveEndedBookmark(SavedItem i, DateTime now) {
+    final e = i.event;
+    return e != null &&
+        (e.status == EventStatus.completed || !e.endAt.isAfter(now));
+  }
+
   static bool matches(SavedFilter f, EventModel e, DateTime now) => switch (f) {
     SavedFilter.all => true,
     SavedFilter.today => DiscoveryLogic.isToday(e, now),

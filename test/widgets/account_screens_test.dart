@@ -83,13 +83,34 @@ void main() {
       expect(find.text('Leave Now Alerts'), findsOneWidget);
       expect(find.byType(Switch), findsAtLeast(4));
       await tester.scrollUntilVisible(find.text('Delete Account'), 200);
-      expect(find.text('Show Profile to Others'), findsOneWidget);
+      expect(find.text('Show Profile to Others'), findsNothing);
       expect(find.text('Change Password'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Version 1.0.0 (Build 1)'),
         200,
       );
       expect(tester.takeException(), isNull);
+      await finish(tester);
+    });
+
+    testWidgets('profile visibility setting remains for non-students', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        const SettingsScreen(),
+        role: UserRole.organizer,
+      );
+      expect(find.text('Show Profile to Others'), findsOneWidget);
+      await finish(tester);
+
+      await pumpScreen(
+        tester,
+        const SettingsScreen(),
+        size: const Size(1280, 900),
+        role: UserRole.organizer,
+      );
+      expect(find.text('Show Profile to Others'), findsOneWidget);
       await finish(tester);
     });
 
@@ -148,6 +169,7 @@ void main() {
         size: const Size(1280, 900),
       );
       expect(find.text('Data & Privacy'), findsOneWidget);
+      expect(find.text('Show Profile to Others'), findsNothing);
       expect(tester.takeException(), isNull);
       await finish(tester);
     });

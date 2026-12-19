@@ -277,9 +277,11 @@ void main() {
       expect(repo.fetchedEvents, unorderedEquals(['old', 'e3', 'gone']));
       expect(repo.fetchedBookings, unorderedEquals(['e1', 'e2', 'e3']));
 
-      expect(s.total, 5);
+      // An ended event is un-saved on load; unavailable events remain in Past.
+      expect(repo.removes, 1);
+      expect(s.total, 4);
       expect(s.items.map((i) => i.id), ['e2', 'e1', 'e3']); // soonest
-      expect(s.past.map((i) => i.id), unorderedEquals(['old', 'gone']));
+      expect(s.past.map((i) => i.id), ['gone']);
       expect(s.items.first.booking!.isConfirmed, isTrue);
       expect(s.countOf(SavedFilter.today), 1);
       expect(s.countOf(SavedFilter.week), 1);
@@ -296,11 +298,47 @@ void main() {
 
       // Refresh reads again; un-saving hides the card at once.
       await s.refresh();
-      expect(repo.fetchedEvents.length, 6);
+      expect(repo.fetchedEvents.length, 5);
       unawaited(b.toggle(e1));
       expect(s.items.map((i) => i.id), isNot(contains('e1')));
       await pumpEventQueue();
-      expect(s.total, 4);
+      expect(s.total, 3);
+
+      s.dispose();
+      b.dispose();
+      discovery.dispose();
+    });
+
+    testWidgets('upcoming saved event is removed when it ends', (tester) async {
+      final endAt = now.add(const Duration(seconds: 5));
+      final expiring = disco(
+        'expiring',
+        start: now.add(const Duration(seconds: 1)),
+        end: endAt,
+      );
+      final repo = FakeBookmarkRepository(
+        initial: [bookmarkOf(expiring)],
+        events: {'expiring': expiring},
+      );
+      final discovery = DiscoveryProvider(auth: auth, clock: () => now);
+      final b = make(repo);
+      final s = SavedEventsProvider(
+        auth: auth,
+        bookmarks: b,
+        discovery: discovery,
+        repository: repo,
+        clock: () => now,
+      )..start();
+
+      await pumpEventQueue();
+      expect(s.items.map((i) => i.id), ['expiring']);
+      expect(repo.removes, 0);
+
+      now = endAt;
+      await tester.pump(const Duration(seconds: 5));
+      await pumpEventQueue();
+      expect(repo.removes, 1);
+      expect(s.total, 0);
 
       s.dispose();
       b.dispose();

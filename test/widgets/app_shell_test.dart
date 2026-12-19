@@ -7,6 +7,7 @@ import 'package:unievent_360/core/constants/pref_keys.dart';
 import 'package:unievent_360/core/theme/theme_provider.dart';
 import 'package:unievent_360/core/widgets/widgets.dart';
 import 'package:unievent_360/features/shell/boot_splash_screen.dart';
+import 'package:unievent_360/features/shell/web_frame.dart';
 
 /// Boots the real app (without Firebase) and walks through the shells.
 void main() {
@@ -88,6 +89,26 @@ void main() {
     await settle(tester);
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.text('Scanner unavailable'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow desktop auto-collapses dashboard sidebar', (
+    tester,
+  ) async {
+    WebFrame.sidebarCollapsed.value = null;
+    addTearDown(() => WebFrame.sidebarCollapsed.value = null);
+    await boot(tester, const Size(1100, 900));
+    await tester.tap(find.text('Admin'));
+    await settle(tester);
+
+    expect(find.byTooltip('Expand sidebar (Ctrl+B)'), findsOneWidget);
+    expect(find.text('MENU'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Expand sidebar (Ctrl+B)'));
+    await settle(tester);
+    expect(find.text('MENU'), findsOneWidget);
+    expect(find.byTooltip('Collapse sidebar (Ctrl+B)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

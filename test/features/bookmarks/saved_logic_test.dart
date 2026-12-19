@@ -74,6 +74,38 @@ void main() {
         isFalse,
       );
     });
+
+    test('only ended or completed events auto-remove their bookmark', () {
+      expect(
+        SavedLogic.shouldRemoveEndedBookmark(
+          item(disco('ended', start: nov(2), end: nov(2, 12))),
+          now,
+        ),
+        isTrue,
+      );
+      expect(
+        SavedLogic.shouldRemoveEndedBookmark(
+          item(disco('completed', status: EventStatus.completed)),
+          now,
+        ),
+        isTrue,
+      );
+      expect(
+        SavedLogic.shouldRemoveEndedBookmark(item(disco('upcoming')), now),
+        isFalse,
+      );
+      expect(
+        SavedLogic.shouldRemoveEndedBookmark(
+          item(disco('cancelled', status: EventStatus.cancelled)),
+          now,
+        ),
+        isFalse,
+      );
+      expect(
+        SavedLogic.shouldRemoveEndedBookmark(item(disco('gone'), gone: true), now),
+        isFalse,
+      );
+    });
   });
 
   test('chips: today / this week / upcoming (PKT)', () {

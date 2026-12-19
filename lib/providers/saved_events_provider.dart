@@ -38,6 +38,9 @@ class SavedEventsProvider extends ChangeNotifier {
   final Map<String, BookingModel?> _orders = {};
   final Set<String> _inFlight = {};
   final Set<String> _reminded = {};
+  final Set<String> _autoRemoveInFlight = {};
+  final Set<String> _autoRemoveFailed = {};
+  Timer? _autoRemoveTimer;
   SavedFilter _filter = SavedFilter.all;
   SavedSort _sort = SavedSort.soonest;
   bool _pastOpen = false;
@@ -108,6 +111,8 @@ class SavedEventsProvider extends ChangeNotifier {
     _fetched.clear();
     _orders.clear();
     _reminded.clear();
+    _autoRemoveFailed.clear();
+    _autoRemoveTimer?.cancel();
     _error = null;
     _ready = false;
     _notify();
@@ -157,6 +162,7 @@ class SavedEventsProvider extends ChangeNotifier {
                   _fetched[b.eventId] = await repo.fetchEvent(b.eventId),
             ),
       ]);
+      await _removeEndedBookmarks();
       await Future.wait([
         for (final i in _upcoming)
           if (!_orders.containsKey(i.id))
@@ -170,7 +176,67 @@ class SavedEventsProvider extends ChangeNotifier {
     }
     _ready = true;
     _syncReminders();
+    _scheduleAutoRemoval();
     _notify();
+  }
+
+  /// Remove only ended/completed events from the bookmark list. Ticket and
+  /// booking history is untouched; the repository also decrements the event
+  /// bookmark counter in the same batch.
+  Future<void> _removeEndedBookmarks() async {
+    final now = _clock();
+    final ids = <String>[
+      for (final item in _all)
+        if (SavedLogic.shouldRemoveEndedBookmark(item, now) &&
+            !_autoRemoveFailed.contains(item.id) &&
+            _autoRemoveInFlight.add(item.id))
+          item.id,
+    ];
+    await Future.wait([for (final id in ids) _removeEndedBookmark(id)]);
+  }
+
+  Future<void> _removeEndedBookmark(String id) async {
+    try {
+      await _bookmarks.remove(id);
+      _autoRemoveFailed.remove(id);
+    } catch (e) {
+      _autoRemoveFailed.add(id);
+      _error = e is AppException ? e : AppException.unknown(e);
+    } finally {
+      _autoRemoveInFlight.remove(id);
+    }
+  }
+
+  /// Expire a saved bookmark at the event end while the Saved page is open.
+  /// On the next visit, the same cleanup runs immediately if it ended earlier.
+  void _scheduleAutoRemoval() {
+    _autoRemoveTimer?.cancel();
+    if (_disposed || !_ready || _repo == null) return;
+
+    final now = _clock();
+    DateTime? next;
+    for (final item in _all) {
+      final event = item.event;
+      if (event == null ||
+          _autoRemoveFailed.contains(item.id) ||
+          _autoRemoveInFlight.contains(item.id)) {
+        continue;
+      }
+      if (SavedLogic.shouldRemoveEndedBookmark(item, now)) {
+        next = now;
+        break;
+      }
+      if (next == null || event.endAt.isBefore(next)) next = event.endAt;
+    }
+    if (next == null) return;
+    final delay = next.difference(now);
+    _autoRemoveTimer = Timer(
+      delay.isNegative ? Duration.zero : delay,
+      () {
+        _autoRemoveTimer = null;
+        if (!_disposed) unawaited(_resolve());
+      },
+    );
   }
 
   /// Postponed / cancelled since saving → the reminder follows.
@@ -189,6 +255,7 @@ class SavedEventsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _autoRemoveTimer?.cancel();
     _bookmarks.removeListener(_onChange);
     _discovery.removeListener(_onChange);
     super.dispose();

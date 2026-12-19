@@ -74,8 +74,17 @@ class WebFrame extends StatelessWidget {
   /// Width of the website content column (navbar, page bar, pages).
   static const double contentMax = 1200;
 
-  /// Dashboard sidebar collapsed (kept while moving between pages).
-  static final ValueNotifier<bool> sidebarCollapsed = ValueNotifier(false);
+  /// Dashboard sidebar preference. Null follows the responsive default.
+  static final ValueNotifier<bool?> sidebarCollapsed = ValueNotifier(null);
+
+  /// Keep enough room for wide dashboard pages beside the sidebar.
+  static const double sidebarAutoCollapseBreakpoint = 1200;
+
+  static void toggleSidebar(BuildContext context) {
+    final current = sidebarCollapsed.value ??
+        MediaQuery.sizeOf(context).width < sidebarAutoCollapseBreakpoint;
+    sidebarCollapsed.value = !current;
+  }
 
   /// Students and volunteers get the website layout.
   static bool isSite(UserRole role) =>
@@ -95,9 +104,7 @@ class WebFrame extends StatelessWidget {
       tabCount: tabs.length,
       onTab: onTab,
       onBack: onBack,
-      onToggleSidebar: site
-          ? null
-          : () => sidebarCollapsed.value = !sidebarCollapsed.value,
+      onToggleSidebar: site ? null : () => toggleSidebar(context),
       child: site
           ? _SiteLayout(frame: this, tabs: tabs, heading: heading)
           : _DashLayout(frame: this, tabs: tabs, heading: heading),
@@ -522,15 +529,17 @@ class _DashLayout extends StatelessWidget {
       color: work,
       child: Row(
         children: [
-          ValueListenableBuilder<bool>(
+          ValueListenableBuilder<bool?>(
             valueListenable: WebFrame.sidebarCollapsed,
-            builder: (context, collapsed, _) => _Sidebar(
+            builder: (context, preference, _) => _Sidebar(
               tabs: tabs,
               links: RoleTabs.systemLinksOf(frame.role),
               role: frame.role,
               selectedIndex: frame.selectedIndex,
               onTap: frame.onTab,
-              collapsed: collapsed,
+              collapsed: preference ??
+                  MediaQuery.sizeOf(context).width <
+                      WebFrame.sidebarAutoCollapseBreakpoint,
             ),
           ),
           Expanded(
@@ -942,19 +951,23 @@ class _TopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ValueListenableBuilder<bool>(
+          ValueListenableBuilder<bool?>(
             valueListenable: WebFrame.sidebarCollapsed,
-            builder: (context, collapsed, _) => IconButton(
-              tooltip: collapsed
-                  ? 'Expand sidebar (Ctrl+B)'
-                  : 'Collapse sidebar (Ctrl+B)',
-              onPressed: () => WebFrame.sidebarCollapsed.value = !collapsed,
-              icon: AnimatedRotation(
-                turns: collapsed ? 0.5 : 0,
-                duration: AppMotion.of(context, AppMotion.normal),
-                child: Icon(Icons.menu_open_rounded, color: p.textSecondary),
-              ),
-            ),
+            builder: (context, preference, _) {
+              final collapsed = preference ??
+                  width < WebFrame.sidebarAutoCollapseBreakpoint;
+              return IconButton(
+                tooltip: collapsed
+                    ? 'Expand sidebar (Ctrl+B)'
+                    : 'Collapse sidebar (Ctrl+B)',
+                onPressed: () => WebFrame.toggleSidebar(context),
+                icon: AnimatedRotation(
+                  turns: collapsed ? 0.5 : 0,
+                  duration: AppMotion.of(context, AppMotion.normal),
+                  child: Icon(Icons.menu_open_rounded, color: p.textSecondary),
+                ),
+              );
+            },
           ),
           const SizedBox(width: AppSpacing.sm),
           if (back != null) ...[

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/router/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_radius.dart';
@@ -50,7 +51,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _phone;
-  late final UserModel _original;
+  late final UserModel? _original;
 
   XFile? _newPhoto;
   Uint8List? _newPhotoBytes;
@@ -61,10 +62,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _original = context.read<AuthProvider>().user!;
-    _name = TextEditingController(text: _original.name)..addListener(_refresh);
+    final user = context.read<AuthProvider>().user;
+    _original = user;
+    _name = TextEditingController(text: user?.name ?? '')
+      ..addListener(_refresh);
     _phone = TextEditingController(
-      text: ProfileLogic.phoneForField(_original.phone),
+      text: ProfileLogic.phoneForField(user?.phone ?? ''),
     )..addListener(_refresh);
   }
 
@@ -77,14 +80,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   void _refresh() => setState(() {});
 
-  ProfileUpdate get _update => ProfileUpdate.diff(
-    _original,
-    nameInput: _name.text,
-    phoneInput: _phone.text,
-    removePhoto: _removePhoto && _newPhoto == null,
-  );
+  ProfileUpdate? get _update {
+    final original = _original;
+    if (original == null) return null;
+    return ProfileUpdate.diff(
+      original,
+      nameInput: _name.text,
+      phoneInput: _phone.text,
+      removePhoto: _removePhoto && _newPhoto == null,
+    );
+  }
 
-  bool get _dirty => _newPhoto != null || !_update.isEmpty;
+  bool get _dirty {
+    final update = _update;
+    return update != null && (_newPhoto != null || !update.isEmpty);
+  }
 
   Future<void> _onAvatar(AvatarAction action) async {
     if (action == AvatarAction.remove) {
@@ -132,6 +142,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _save() async {
     context.unfocus();
+    final update = _update;
+    if (update == null) return;
     if (!(_form.currentState?.validate() ?? false)) {
       HapticFeedback.mediumImpact();
       return;
@@ -140,7 +152,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _submit = SubmitState.loading);
     try {
       await context.read<ProfileProvider>().saveProfile(
-        _update,
+        update,
         newPhoto: _newPhoto,
       );
       if (!mounted) return;
@@ -176,12 +188,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   bool get _hasPhoto =>
       _newPhotoBytes != null ||
-      (!_removePhoto && (_original.photoUrl?.isNotEmpty ?? false));
+      (!_removePhoto && (_original?.photoUrl?.isNotEmpty ?? false));
 
   /// Web "Discard": puts every field back (stays on the page).
   void _resetAll() {
-    _name.text = _original.name;
-    _phone.text = ProfileLogic.phoneForField(_original.phone);
+    final original = _original;
+    if (original == null) return;
+    _name.text = original.name;
+    _phone.text = ProfileLogic.phoneForField(original.phone);
     setState(() {
       _newPhoto = null;
       _newPhotoBytes = null;
@@ -210,9 +224,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   /// Photo panel → personal details (live preview card on the left,
   /// fields on the right) → locked university rows. A save bar slides up
   /// from the bottom as soon as something changed.
-  Widget _web({required bool uploading}) {
+  Widget _web({required bool uploading, required UserModel original}) {
     final p = context.palette;
-    final student = _original.isIubStudent;
+    final student = original.isIubStudent;
     final removed = _removePhoto && _newPhoto == null;
     final photoStatus = uploading
         ? 'Uploading photo…'
@@ -230,8 +244,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       child: Row(
         children: [
           AvatarPicker(
-            name: _name.text.trim().isEmpty ? _original.name : _name.text,
-            currentUrl: _original.photoUrl,
+            name: _name.text.trim().isEmpty ? original.name : _name.text,
+            currentUrl: original.photoUrl,
             pickedBytes: _newPhotoBytes,
             removed: removed,
             uploading: uploading,
@@ -353,11 +367,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     final account = WebPanel(
       children: [
-        locked('Email', _original.email),
+        locked('Email', original.email),
         if (student) ...[
-          locked('Roll number', _original.rollNumber),
-          locked('Batch', _original.batch ?? 'Not detected'),
-          locked('Department', _original.departmentName ?? 'Not detected'),
+          locked('Roll number', original.rollNumber),
+          locked('Batch', original.batch ?? 'Not detected'),
+          locked('Department', original.departmentName ?? 'Not detected'),
         ],
       ],
     );
@@ -384,7 +398,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             title: 'Personal details',
             description: 'The preview below updates while you type.',
             footer: _LivePreview(
-              original: _original,
+              original: original,
               name: ProfileLogic.cleanName(_name.text),
               phone: _phone.text,
               photoBytes: _newPhotoBytes,
@@ -449,6 +463,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final original = _original;
+    if (original == null) {
+      return Scaffold(
+        appBar: const AppAppBar(title: 'Profile unavailable'),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: EmptyState(
+                icon: Icons.person_off_outlined,
+                title: 'Profile unavailable',
+                message: 'Please sign in again before editing your profile.',
+                actionLabel: 'Go to sign in',
+                onAction: () => context.go(RouteNames.login),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final uploading = context.select<ProfileProvider, bool>(
       (p) => p.step == ProfileSaveStep.uploadingPhoto,
     );
@@ -483,10 +518,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               builder: (context, c) {
                 // Inside the web frame → always the web layout.
                 if (c.maxWidth >= 900 || WebFrameScope.active(context)) {
-                  return _web(uploading: uploading);
+                  return _web(uploading: uploading, original: original);
                 }
                 final form = _FormBody(
-                  original: _original,
+                  original: original,
                   name: _name,
                   phone: _phone,
                   newPhotoBytes: _newPhotoBytes,

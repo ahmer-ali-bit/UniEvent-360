@@ -124,6 +124,25 @@ void main() {
     expect(d['role'], 'admin');
   });
 
+  test('role change removes a row that no longer matches the filter', () async {
+    await seedUsers(db, [testUser('vol', UserRole.volunteer)]);
+    final p = make();
+    p.setRole(UserRole.volunteer);
+    await p.load();
+    expect(p.items.map((u) => u.uid), ['vol']);
+    expect(p.total, 1);
+
+    await p.apply(
+      p.items,
+      UserAction.changeRole,
+      role: UserRole.student,
+    );
+
+    expect(p.items, isEmpty);
+    expect(p.total, 0);
+    p.dispose();
+  });
+
   test('deactivate keeps the reason on the row', () async {
     final p = make();
     await p.load();

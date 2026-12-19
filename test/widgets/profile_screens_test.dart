@@ -19,12 +19,14 @@ void main() {
     Widget screen, {
     Size size = const Size(390, 844),
     UserRole role = UserRole.student,
+    bool signedIn = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final auth = AuthProvider(minSplash: Duration.zero)..debugSignInAs(role);
+    final auth = AuthProvider(minSplash: Duration.zero);
+    if (signedIn) auth.debugSignInAs(role);
     final router = GoRouter(
       routes: [GoRoute(path: '/', builder: (_, _) => screen)],
     );
@@ -106,6 +108,16 @@ void main() {
   });
 
   group('EditProfileScreen', () {
+    testWidgets('missing profile shows a safe sign-in state', (tester) async {
+      await pumpScreen(tester, const EditProfileScreen(), signedIn: false);
+      expect(
+        find.text('Please sign in again before editing your profile.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    });
+
     testWidgets('locked fields, Save enables after a change', (tester) async {
       await pumpScreen(tester, const EditProfileScreen());
       expect(find.textContaining('Full Name', findRichText: true), findsOne);

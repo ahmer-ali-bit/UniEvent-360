@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/constants/enums.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
@@ -35,7 +36,7 @@ import 'profile_screen.dart' show RoleChip;
 ///   (M03 reads them before sending). Quick taps are grouped into ONE
 ///   write (600 ms debounce) → fewer Firestore writes on the free plan.
 /// * Appearance: System / Light / Dark (saved on the device).
-/// * Privacy: "Show profile to others" + Data & Privacy sheet.
+/// * Privacy: profile visibility (non-students) + Data & Privacy sheet.
 /// * Account: Change password, Delete account (not for Super Admin).
 /// * Footer: real app version (package_info_plus).
 ///
@@ -234,16 +235,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Privacy',
       startIndex: 5,
       children: [
-        SettingsSwitchTile(
-          icon: Icons.visibility_rounded,
-          offIcon: Icons.visibility_off_rounded,
-          title: 'Show Profile to Others',
-          subtitle: showProfile
-              ? 'Organizers and attendees can see your name and photo'
-              : 'Only you and admins can see your profile',
-          value: showProfile,
-          onChanged: _setShowProfile,
-        ),
+        if (user.role != UserRole.student)
+          SettingsSwitchTile(
+            icon: Icons.visibility_rounded,
+            offIcon: Icons.visibility_off_rounded,
+            title: 'Show Profile to Others',
+            subtitle: showProfile
+                ? 'Organizers and attendees can see your name and photo'
+                : 'Only you and admins can see your profile',
+            value: showProfile,
+            onChanged: _setShowProfile,
+          ),
         ProfileMenuTile(
           item: ProfileMenuItem(
             icon: Icons.verified_user_rounded,
@@ -257,7 +259,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final account = SettingsCard(
       title: 'Account',
-      startIndex: 7,
+      startIndex: user.role == UserRole.student ? 6 : 7,
       children: [
         ProfileMenuTile(
           item: ProfileMenuItem(
@@ -450,15 +452,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             description: 'Who can see you, and what we store about you.',
             child: WebPanel(
               children: [
-                toggle(
-                  Icons.visibility_outlined,
-                  'Show Profile to Others',
-                  showProfile
-                      ? 'Organizers and attendees can see your name and photo'
-                      : 'Only you and admins can see your profile',
-                  showProfile,
-                  _setShowProfile,
-                ),
+                if (user.role != UserRole.student)
+                  toggle(
+                    Icons.visibility_outlined,
+                    'Show Profile to Others',
+                    showProfile
+                        ? 'Organizers and attendees can see your name and photo'
+                        : 'Only you and admins can see your profile',
+                    showProfile,
+                    _setShowProfile,
+                  ),
                 WebRow(
                   icon: Icons.verified_user_outlined,
                   title: 'Data & Privacy',
