@@ -192,6 +192,9 @@ class _BasicInfoStepState extends State<BasicInfoStep> {
       );
     }
     final custom = p.customVenue;
+    final onCampusMap = custom &&
+        p.placePoint != null &&
+        GeoMath.haversineKm(MapDefaults.iubCampus, p.placePoint!) < 1.5;
     final Widget field;
     if (p.venuesError != null) {
       field = InfoBanner(
@@ -239,6 +242,18 @@ class _BasicInfoStepState extends State<BasicInfoStep> {
           AppSpacing.v8,
         ],
         field,
+        AppSpacing.v8,
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () async {
+              p.setCustomVenue(true);
+              await _pickPlace(p);
+            },
+            icon: const Icon(Icons.map_outlined),
+            label: const Text('Choose a campus location from map'),
+          ),
+        ),
         ClashStatusView(
           status: p.clash,
           slot: p.clashSlot,
@@ -255,20 +270,23 @@ class _BasicInfoStepState extends State<BasicInfoStep> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const RequiredLabelText('Venue'),
+        const RequiredLabelText(
+          'Event location',
+          note: 'Choose inside the university or outside the university.',
+        ),
         _Pair(
           left: ChoiceCard(
             icon: Icons.account_balance_outlined,
-            title: 'Campus venue',
-            subtitle: 'From the venue list',
-            selected: !custom,
+            title: 'Inside university',
+            subtitle: 'Venue list or choose a map location',
+            selected: !custom || onCampusMap,
             onTap: () => choose(false),
           ),
           right: ChoiceCard(
             icon: Icons.travel_explore_rounded,
-            title: 'Type a venue',
-            subtitle: 'Any name · map pin optional',
-            selected: custom,
+            title: 'Outside university',
+            subtitle: 'Enter a place and choose it on the map',
+            selected: custom && !onCampusMap,
             onTap: () => choose(true),
           ),
         ),
@@ -343,7 +361,7 @@ class _BasicInfoStepState extends State<BasicInfoStep> {
             ),
           ),
           right: _labelled(
-            'Audience',
+            'Event level / audience',
             locked || p.audienceOptions.length < 2
                 ? _AudienceCard(
                     level: p.level,
@@ -355,9 +373,8 @@ class _BasicInfoStepState extends State<BasicInfoStep> {
                     children: [
                       AppDropdown<StaffScope>(
                         items: p.audienceOptions,
-                        itemLabel: (s) => s.level == EventLevel.university
-                            ? s.name
-                            : '${s.level.label} · ${s.name}',
+                        itemLabel: (s) =>
+                            '${s.level.label} Level · ${s.name}',
                         value: p.audience,
                         prefixIcon: Icons.groups_2_outlined,
                         onChanged: (s) {
@@ -375,6 +392,7 @@ class _BasicInfoStepState extends State<BasicInfoStep> {
                       ],
                     ],
                   ),
+            note: 'Clearly identifies University, Faculty or Department scope.',
           ),
         ),
         AppSpacing.v16,
