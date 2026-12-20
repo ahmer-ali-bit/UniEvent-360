@@ -27,7 +27,7 @@ void main() {
     at: now.subtract(Duration(minutes: minsAgo)),
   );
 
-  test('phase: upcoming until start − 2 h, live until the end', () {
+  test('phase: upcoming until start − 1 h, live until the end', () {
     final a = gateDuty(
       'ev',
       start: now.add(const Duration(hours: 3)),
@@ -36,6 +36,10 @@ void main() {
     expect(AttendanceLogic.phase(a, now), AttendancePhase.upcoming);
     expect(
       AttendanceLogic.phase(a, now.add(const Duration(hours: 1))),
+      AttendancePhase.upcoming,
+    );
+    expect(
+      AttendanceLogic.phase(a, now.add(const Duration(hours: 2))),
       AttendancePhase.live,
     );
     expect(
@@ -43,7 +47,7 @@ void main() {
       AttendancePhase.ended,
     );
     expect(AttendanceLogic.note(a, now), contains('Gates open at'));
-    expect(AttendanceLogic.note(a, now.add(const Duration(hours: 1))), isNull);
+    expect(AttendanceLogic.note(a, now.add(const Duration(hours: 2))), isNull);
     expect(
       AttendanceLogic.note(a, now.add(const Duration(hours: 7))),
       contains('final figures'),
