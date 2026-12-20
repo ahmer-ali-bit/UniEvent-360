@@ -10,7 +10,7 @@ name: E2E · Live project
 #   FIREBASE_SERVICE_ACCOUNT   service-account JSON of the project
 #   E2E_BOT_EMAIL              QA bot login email
 #   E2E_BOT_PASSWORD           QA bot password (8+ characters)
-#   E2E_FIREBASE_OPTIONS_DART  copy of lib/firebase_options.dart (Chrome build)
+#   E2E_FIREBASE_OPTIONS_DART  copy of project_code/lib/firebase_options.dart (Chrome build)
 #
 # No repo variables are needed. Secrets are only read in `env:` blocks (never in
 # an `if:`, which GitHub does not allow), so a missing secret makes a step fail
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy_rules:
-        description: 'Deploy firestore.rules + indexes (yes/no)'
+        description: 'Deploy project_code/firestore.rules + indexes (yes/no)'
         required: false
         default: 'no'
       run_chrome:
@@ -37,9 +37,9 @@ on:
   # reaches main. `paths` keeps unrelated pushes from running the emulator.
   push:
     paths:
-      - 'firestore.rules'
-      - 'firestore.indexes.json'
-      - 'tool/e2e/**'
+      - 'project_code/firestore.rules'
+      - 'project_code/firestore.indexes.json'
+      - 'project_code/tool/e2e/**'
       - '.github/workflows/e2e.yml'
 
 concurrency:
@@ -69,10 +69,10 @@ jobs:
           mkdir -p /tmp/tools && cd /tmp/tools
           npm init -y > /dev/null
           npm install --no-audit --no-fund --silent firebase-tools@^15
-          cd "$GITHUB_WORKSPACE/tool/rules_test"
+          cd "$GITHUB_WORKSPACE/project_code/tool/rules_test"
           npm install --no-audit --no-fund --silent
       - name: Run the 97 rules tests
-        working-directory: tool/rules_test
+        working-directory: project_code/tool/rules_test
         run: /tmp/tools/node_modules/.bin/firebase emulators:exec --only firestore --project demo-unievent "node rules.test.mjs"
 
   # ── 2. Probe parsers: must mirror the app's Fx readers ────────────────────
@@ -82,14 +82,14 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: tool/e2e
+        working-directory: project_code/tool/e2e
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund --silent
-      # paths are relative to working-directory: tool/e2e
+      # paths are relative to working-directory: project_code/tool/e2e
       - name: Probe parsers mirror the app (Fx)
         run: node parse.test.mjs
       - name: The Chrome build picks the WEB app config, not Android/iOS
@@ -107,7 +107,7 @@ jobs:
     needs: [rules, parsers]
     defaults:
       run:
-        working-directory: tool/e2e
+        working-directory: project_code/tool/e2e
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       E2E_BOT_EMAIL: ${{ secrets.E2E_BOT_EMAIL }}
@@ -130,9 +130,9 @@ jobs:
           if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
             echo "ok=false" >> "$GITHUB_OUTPUT"
             if [ "${GITHUB_REF_NAME}" = "main" ]; then
-              echo "::error::Live verification is required on main and cannot run: add FIREBASE_SERVICE_ACCOUNT (see tool/e2e/SECRETS.md)"
+              echo "::error::Live verification is required on main and cannot run: add FIREBASE_SERVICE_ACCOUNT (see project_code/tool/e2e/SECRETS.md)"
             else
-              echo "::warning::Live probe skipped: add FIREBASE_SERVICE_ACCOUNT to enable it (see tool/e2e/SECRETS.md)"
+              echo "::warning::Live probe skipped: add FIREBASE_SERVICE_ACCOUNT to enable it (see project_code/tool/e2e/SECRETS.md)"
             fi
             exit 0
           fi
@@ -231,8 +231,8 @@ jobs:
         with:
           name: live-probe-report
           path: |
-            tool/e2e/probe-report.txt
-            tool/e2e/probe-report.json
+            project_code/tool/e2e/probe-report.txt
+            project_code/tool/e2e/probe-report.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -271,16 +271,16 @@ jobs:
           [ -z "${E2E_BOT_EMAIL:-}" ] && missing="$missing E2E_BOT_EMAIL"
           [ -z "${E2E_BOT_PASSWORD:-}" ] && missing="$missing E2E_BOT_PASSWORD"
           if [ -n "$missing" ]; then
-            echo "::error::Add these repository secrets:$missing — see tool/e2e/SETUP.md"
+            echo "::error::Add these repository secrets:$missing — see project_code/tool/e2e/SETUP.md"
             exit 1
           fi
       - name: Install firebase_options.dart (git-ignored)
-        run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+        run: printf '%s' "$E2E_FIREBASE_OPTIONS_DART" > project_code/lib/firebase_options.dart
       # The app reads apiKey/authDomain from this file at build time and
       # deliberately never publishes it (see AuthRepository). The Chrome build
       # is served locally for the test and never deployed.
       - name: Point the web build at the real project
-        working-directory: tool/e2e
+        working-directory: project_code/tool/e2e
         run: |
           node -e "
             import('./web_options.mjs').then(m => {
@@ -294,32 +294,32 @@ jobs:
         run: flutter build web --release --no-tree-shake-icons --base-href /
       - name: Serve it
         run: |
-          cd build/web
+          cd project_code/build/web
           python3 -m http.server 8099 &
           sleep 2
           curl -sf -o /dev/null http://127.0.0.1:8099/ && echo "server up"
       - name: Install the browser driver
-        working-directory: tool/e2e
+        working-directory: project_code/tool/e2e
         run: |
           npm install --no-audit --no-fund --silent
           npm install --no-audit --no-fund --silent playwright@1.49.0
           npx playwright install --with-deps chromium
       - name: Run the Chrome E2E
-        working-directory: tool/e2e
+        working-directory: project_code/tool/e2e
         run: node chrome.mjs http://127.0.0.1:8099
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: chrome-e2e-shots
-          path: tool/e2e/shots
+          path: project_code/tool/e2e/shots
           if-no-files-found: ignore
           retention-days: 7
 
   # ── 5. Rules deploy (manual only, and only after the emulator passed) ────
-  # Uses tool/e2e/deploy_rules.mjs (Firestore Admin REST) instead of
+  # Uses project_code/tool/e2e/deploy_rules.mjs (Firestore Admin REST) instead of
   # `firebase deploy`, because that needs IAM roles this project's console key
-  # does not have. See tool/e2e/SECRETS.md for the two permission routes.
+  # does not have. See project_code/tool/e2e/SECRETS.md for the two permission routes.
   deploy-rules:
     name: Deploy rules (manual)
     runs-on: ubuntu-latest
@@ -328,7 +328,7 @@ jobs:
     if: ${{ inputs.deploy_rules == 'yes' }}
     defaults:
       run:
-        working-directory: tool/e2e
+        working-directory: project_code/tool/e2e
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       E2E_CHECK_ONLY: ${{ inputs.deploy_check_only }}
@@ -340,7 +340,7 @@ jobs:
       - name: Check the secret exists
         run: |
           if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
-            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set — see tool/e2e/SECRETS.md"
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set — see project_code/tool/e2e/SECRETS.md"
             exit 1
           fi
       - run: npm install --no-audit --no-fund --silent
