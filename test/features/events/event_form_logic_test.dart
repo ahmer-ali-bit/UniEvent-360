@@ -23,10 +23,11 @@ void main() {
       expect(EventFormLogic.descriptionError('Fine'), isNull);
     });
 
-    test('start needs 2 h lead; end after start, max 3 days', () {
+    test('start may be scheduled immediately; past times are invalid', () {
       final now = pkt(10, 9);
-      expect(EventFormLogic.startError(pkt(10, 10), now), isNotNull);
-      expect(EventFormLogic.startError(pkt(10, 11), now), isNull);
+      expect(EventFormLogic.startError(pkt(10, 9), now), isNull);
+      expect(EventFormLogic.startError(pkt(10, 9, 1), now), isNull);
+      expect(EventFormLogic.startError(pkt(10, 8, 59), now), isNotNull);
       expect(EventFormLogic.endError(pkt(11, 10), pkt(11, 10)), isNotNull);
       expect(EventFormLogic.endError(pkt(11, 10), pkt(14, 11)), contains('3'));
       expect(EventFormLogic.endError(pkt(11, 10), pkt(11, 13)), isNull);

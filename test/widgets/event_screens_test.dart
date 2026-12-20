@@ -275,7 +275,7 @@ void main() {
     });
 
     for (final (name, size) in [('small phone', small), ('web', web)]) {
-      testWidgets('$name: typed venue shows name + optional map', (
+      testWidgets('$name: outside venue shows name + map picker', (
         tester,
       ) async {
         await pumpApp(
@@ -284,7 +284,7 @@ void main() {
           size: size,
           inFrame: size == web,
         );
-        final other = find.text('Type a venue');
+        final other = find.text('Outside university');
         await tester.ensureVisible(other);
         await tester.tap(other);
         await flush(tester);
@@ -293,8 +293,9 @@ void main() {
         expect(find.textContaining('not checked for time clashes'), findsOne);
         expect(tester.takeException(), isNull);
 
-        await tester.tap(find.text('Campus venue'));
+        await tester.tap(find.text('Inside university'));
         await flush(tester);
+        expect(find.text('Choose a campus location from map'), findsOneWidget);
         expect(find.text('Pick on Map'), findsNothing);
         await finish(tester);
       });

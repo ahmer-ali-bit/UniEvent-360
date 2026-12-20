@@ -52,7 +52,6 @@ abstract final class EventFormLogic {
   static const int capacityMax = 20000;
   static const int placeNameMax = 80;
   static const int placeAddressMax = 200;
-  static const Duration minLead = Duration(hours: 2);
   static const Duration maxDuration = Duration(days: 3);
   static const int stepCount = 4;
 
@@ -95,10 +94,10 @@ abstract final class EventFormLogic {
     return null;
   }
 
+  /// Events may be scheduled at any future time; there is no two-hour lead
+  /// requirement. Past start times remain invalid.
   static String? startError(DateTime start, DateTime now) =>
-      start.isBefore(now.add(minLead))
-      ? 'Start must be at least 2 hours from now'
-      : null;
+      start.isBefore(now) ? 'Start time cannot be in the past' : null;
 
   static String? endError(DateTime start, DateTime end) {
     if (!end.isAfter(start)) return 'End must be after the start';
