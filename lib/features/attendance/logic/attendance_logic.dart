@@ -83,7 +83,7 @@ abstract final class AttendanceLogic {
   /// Teammates read once per event to know the open gates.
   static const int teamLimit = 100;
 
-  /// Gates open (and the badge says LIVE) from start − 2 h until the end.
+  /// Gates open (and the badge says LIVE) from start − 1 h until the end.
   static AttendancePhase phase(VolunteerAssignment a, DateTime now) {
     if (!now.isBefore(a.eventEndAt)) return AttendancePhase.ended;
     if (now.isBefore(a.eventStartAt.subtract(ScanLogic.leadTime))) {

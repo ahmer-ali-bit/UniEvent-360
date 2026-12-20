@@ -97,7 +97,7 @@ class VolunteerHomeProvider extends ChangeNotifier {
           ? null
           : _duties.firstWhere((a) => a.id == keep, orElse: () => _duties[0]);
       await Future.wait([_loadSelected(), _loadRecent()]);
-      // Start Scanning turns on by itself at "start − 2 h".
+      // Start Scanning turns on by itself one hour before the event.
       _ticker ??= Timer.periodic(const Duration(minutes: 1), (_) => _notify());
     } catch (e, st) {
       _error = ErrorMapper.map(e, st);

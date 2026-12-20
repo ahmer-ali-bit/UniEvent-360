@@ -132,8 +132,8 @@ class ScanDebouncer {
 
 /// Pure rules of the gate scanner (unit-tested).
 abstract final class ScanLogic {
-  /// Scanning opens this long before the start.
-  static const Duration leadTime = Duration(hours: 2);
+  /// Scanning opens one hour before the event starts.
+  static const Duration leadTime = Duration(hours: 1);
   static const Duration debounce = Duration(seconds: 3);
   static const Duration resultTime = Duration(milliseconds: 2500);
   static const int historyLimit = 50;

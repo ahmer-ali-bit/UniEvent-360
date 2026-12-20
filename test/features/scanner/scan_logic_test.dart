@@ -24,7 +24,7 @@ void main() {
   group('canScan', () {
     final e = teamEvent();
 
-    test('opens 2 h before the start, closes at the end', () {
+    test('opens 1 h before the start, closes at the end', () {
       expect(ScanLogic.canScan(e, nov(5, 7)).$1, isFalse);
       expect(ScanLogic.canScan(e, nov(5, 7)).$2, contains('Scanning opens at'));
       expect(ScanLogic.canScan(e, nov(5, 8)), (true, null));
